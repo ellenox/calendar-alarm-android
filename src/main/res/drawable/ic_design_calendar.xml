@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <!-- Geometry from the design reference icons.js. -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M8,6 H24 Q28,6 28,10 V25 Q28,29 24,29 H8 Q4,29 4,25 V10 Q4,6 8,6 Z M8,3 v6 M24,3 v6 M4,13 h24 M9,18 h3 M20,18 h3 M9,23 h3 M20,23 h3" />
+</vector>

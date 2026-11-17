@@ -1,0 +1,113 @@
+package com.ellenox.calendaralarm.platform
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStoreFile
+import androidx.test.platform.app.InstrumentationRegistry
+import com.ellenox.calendaralarm.application.Appearance
+import com.ellenox.calendaralarm.application.SetupStage
+import com.ellenox.calendaralarm.application.setCalendarEnabled
+import com.ellenox.calendaralarm.application.setCalendarMode
+import com.ellenox.calendaralarm.domain.AlarmSettings
+import com.ellenox.calendaralarm.domain.LeadTime
+import com.ellenox.calendaralarm.domain.MeetingMode
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SettingsPersistenceTest {
+    @Test fun freshInstallHasNoSelectedCalendarsAndStartsAtWelcome() = runBlocking {
+        val context = isolatedContext()
+        val job = SupervisorJob()
+        try {
+            val settings = DeviceSettings(context, CoroutineScope(job + Dispatchers.IO)).read()
+            assertTrue(settings.alarms.calendars.isEmpty())
+            assertEquals(SetupStage.WELCOME, settings.setupStage)
+            assertEquals(Appearance.SYSTEM, settings.appearance)
+            assertNull(settings.testAlarmAtMillis)
+        } finally {
+            job.cancelAndJoin()
+            context.filesDir.deleteRecursively()
+        }
+    }
+
+    @Test fun preferencesSurviveStoreRecreationIncludingDisabledCalendarSettings() = runBlocking {
+        val context = isolatedContext()
+        val firstJob = SupervisorJob()
+        val secondJob = SupervisorJob()
+        try {
+            val store = DeviceSettings(context, CoroutineScope(firstJob + Dispatchers.IO))
+            val expected = store.update {
+                it.copy(
+                    alarms = setCalendarMode(AlarmSettings(), 7, MeetingMode.ALL_TIMED_EVENTS)
+                        .copy(calendarLeadTimes = mapOf(7L to setOf(LeadTime.DAY))),
+                    setupStage = SetupStage.TIMING,
+                    appearance = Appearance.DARK,
+                    testAlarmAtMillis = 1_800_000_005_000L
+                )
+            }
+            firstJob.cancelAndJoin()
+            val restored = DeviceSettings(
+                context,
+                CoroutineScope(secondJob + Dispatchers.IO)
+            ).read()
+            assertEquals(expected, restored)
+            assertTrue(restored.alarms.calendars.isEmpty())
+            assertEquals(
+                MeetingMode.ALL_TIMED_EVENTS,
+                setCalendarEnabled(restored.alarms, 7, true).calendars[7]
+            )
+        } finally {
+            firstJob.cancelAndJoin()
+            secondJob.cancelAndJoin()
+            context.filesDir.deleteRecursively()
+        }
+    }
+
+    @Test fun existingSelectedCalendarsBypassWelcomeWithoutChangingSelections() = runBlocking {
+        val context = isolatedContext()
+        val oldJob = SupervisorJob()
+        val newJob = SupervisorJob()
+        try {
+            val legacy = PreferenceDataStoreFactory.create(
+                scope = CoroutineScope(oldJob + Dispatchers.IO)
+            ) {
+                context.preferencesDataStoreFile("calendar_alarm")
+            }
+            legacy.edit {
+                it[stringSetPreferencesKey("calendars")] = setOf("7:ALL_TIMED_EVENTS")
+                it[stringPreferencesKey("appearance")] = "unknown-future-value"
+            }
+            oldJob.cancelAndJoin()
+            val restored = DeviceSettings(context, CoroutineScope(newJob + Dispatchers.IO)).read()
+            assertEquals(SetupStage.COMPLETE, restored.setupStage)
+            assertEquals(mapOf(7L to MeetingMode.ALL_TIMED_EVENTS), restored.alarms.calendars)
+            assertEquals(Appearance.SYSTEM, restored.appearance)
+        } finally {
+            oldJob.cancelAndJoin()
+            newJob.cancelAndJoin()
+            context.filesDir.deleteRecursively()
+        }
+    }
+
+    private fun isolatedContext(): Context {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(base.cacheDir, "settings-test-${UUID.randomUUID()}")
+        return object : ContextWrapper(base) {
+            override fun getFilesDir(): File = directory
+            override fun getApplicationContext(): Context = this
+        }
+    }
+}

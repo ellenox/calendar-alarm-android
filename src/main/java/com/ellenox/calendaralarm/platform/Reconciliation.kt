@@ -1,0 +1,88 @@
+package com.ellenox.calendaralarm.platform
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.PowerManager
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.ellenox.calendaralarm.CalendarAlarmApplication
+import com.ellenox.calendaralarm.application.AlarmIssue
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+const val RECONCILIATION_MINUTES = 15L
+private const val TRIGGER_TIMEOUT_MILLIS = 8_000L
+private const val RECEIVER_WAKE_MILLIS = 10_000L
+
+fun enqueueReconciliation(context: Context) = WorkManager.getInstance(context).enqueueUniqueWork(
+    "calendar-changes",
+    ExistingWorkPolicy.APPEND_OR_REPLACE,
+    OneTimeWorkRequestBuilder<ReconcileWorker>().build()
+)
+
+fun startPeriodicReconciliation(context: Context) {
+    WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+        "calendar-reconciliation",
+        ExistingPeriodicWorkPolicy.UPDATE,
+        PeriodicWorkRequestBuilder<ReconcileWorker>(
+            RECONCILIATION_MINUTES,
+            TimeUnit.MINUTES
+        ).build()
+    )
+}
+
+class ReconcileWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(
+    context,
+    parameters
+) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext as CalendarAlarmApplication
+        val result = app.container.operations.reconcile()
+        val retryable = setOf(
+            AlarmIssue.PROVIDER_UNAVAILABLE,
+            AlarmIssue.STORAGE_UNAVAILABLE,
+            AlarmIssue.SCHEDULING_FAILED
+        )
+        return if (result.issue in retryable) {
+            Result.retry()
+        } else {
+            Result.success()
+        }
+    }
+}
+
+class CalendarChangeReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != null) enqueueReconciliation(context)
+    }
+}
+
+class MeetingAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val trigger = readTrigger(intent) ?: return
+        val result = goAsync()
+        val app = (context.applicationContext as CalendarAlarmApplication).container
+        val wake = context.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CalendarAlarm:validate")
+        wake.acquire(RECEIVER_WAKE_MILLIS)
+        app.scope.launch {
+            try {
+                val issue = withTimeoutOrNull(TRIGGER_TIMEOUT_MILLIS) {
+                    app.operations.fire(trigger)
+                }
+                    ?: AlarmIssue.PROVIDER_UNAVAILABLE
+                if (issue != AlarmIssue.NONE) app.reportIssue(issue)
+            } finally {
+                if (wake.isHeld) wake.release()
+                result.finish()
+            }
+        }
+    }
+}

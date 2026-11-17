@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.CalendarAlarm.Base" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">#F4F3EA</item>
+    </style>
+    <style name="Theme.CalendarAlarm" parent="Theme.CalendarAlarm.Base" />
+</resources>

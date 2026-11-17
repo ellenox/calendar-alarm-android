@@ -1,0 +1,31 @@
+build:
+  maxIssues: 0
+
+complexity:
+  LongMethod:
+    active: true
+    threshold: 80
+    ignoreAnnotated: ['Composable']
+  LongParameterList:
+    active: true
+    functionThreshold: 8
+    constructorThreshold: 12
+    ignoreAnnotated: ['Composable']
+  TooManyFunctions:
+    active: true
+    ignoreAnnotatedFunctions: ['Composable', 'Test']
+
+naming:
+  FunctionNaming:
+    active: true
+    ignoreAnnotated: ['Composable']
+
+style:
+  MagicNumber:
+    active: true
+    # Numeric enum payloads are named domain choices (for example FIVE(5)).
+    ignoreEnums: true
+    excludes: ['**/ui/**', '**/fixtures/**', '**/test/**', '**/androidTest/**']
+  UnusedPrivateMember:
+    active: true
+    ignoreAnnotated: ['Preview']

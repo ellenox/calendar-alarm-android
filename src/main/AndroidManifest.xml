@@ -37,14 +37,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Direct-boot aware so alarms re-armed before the first unlock can ring. -->
         <activity android:name=".AlarmActivity" android:exported="false"
+            android:directBootAware="true"
             android:excludeFromRecents="true" android:launchMode="singleTop" />
         <service android:name=".platform.AlarmRingingService" android:exported="false"
+            android:directBootAware="true"
             android:foregroundServiceType="mediaPlayback" />
         <service android:name=".platform.CalendarWatchService" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
-        <receiver android:name=".platform.MeetingAlarmReceiver" android:exported="false" />
-        <receiver android:name=".platform.AlarmActionReceiver" android:exported="false" />
+        <receiver android:name=".platform.MeetingAlarmReceiver" android:exported="false"
+            android:directBootAware="true" />
+        <receiver android:name=".platform.AlarmActionReceiver" android:exported="false"
+            android:directBootAware="true" />
+        <receiver android:name=".platform.LockedBootReceiver" android:exported="true"
+            android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".platform.CalendarChangeReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

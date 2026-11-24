@@ -6,8 +6,9 @@ import com.ellenox.calendaralarm.domain.MeetingInstance
 import com.ellenox.calendaralarm.domain.SCHEDULING_HORIZON_MILLIS
 import com.ellenox.calendaralarm.domain.ScheduledAlarm
 import com.ellenox.calendaralarm.domain.alarmAt
+import com.ellenox.calendaralarm.domain.missedBeforeUnlock
+import com.ellenox.calendaralarm.domain.missedPlan
 import com.ellenox.calendaralarm.domain.reconcilePlan
-import com.ellenox.calendaralarm.domain.validateTrigger
 import java.io.IOException
 import java.time.Clock
 import java.time.Duration
@@ -51,9 +52,18 @@ class AlarmOperations(
             // Provider I/O must not hold the lock needed by dismiss, snooze, or skip.
             mutex.withLock {
                 settings = store.read()
+                val canceledSnoozes =
+                    cancelCanceledOrDeclinedAlarms(scheduler, meetings, settings.snoozes)
                 var issue = access().alarmIssue
+                var armed: Map<String, Long>? = null
                 if (issue == AlarmIssue.NONE) {
-                    issue = scheduleMeetings(meetings, settings, clock.millis())
+                    val scheduled = scheduleMeetings(
+                        meetings,
+                        settings.copy(snoozes = settings.snoozes - canceledSnoozes),
+                        clock.millis()
+                    )
+                    issue = scheduled.issue
+                    armed = scheduled.armed
                 }
                 val saved = store.update {
                     it.copy(
@@ -66,8 +76,10 @@ class AlarmOperations(
                             issue
                         },
                         consumed = it.consumed.filterValues { expiry -> expiry > now },
-                        snoozes = it.snoozes.filterValues { due -> due > now - RETENTION_MILLIS },
-                        skipped = it.skipped.filterValues { expiry -> expiry > now }
+                        snoozes = (it.snoozes - canceledSnoozes)
+                            .filterValues { due -> due > now - RETENTION_MILLIS },
+                        skipped = it.skipped.filterValues { expiry -> expiry > now },
+                        armed = armed ?: it.armed
                     )
                 }
                 CalendarSnapshot(saved, sources, meetings, issue)
@@ -83,26 +95,53 @@ class AlarmOperations(
         meetings: List<MeetingInstance>,
         settings: StoredSettings,
         now: Long
-    ): AlarmIssue {
+    ): Scheduled {
         var issue = AlarmIssue.NONE
-        reconcilePlan(meetings, settings.alarms, now).forEach { alarm ->
+        val armed = mutableMapOf<String, Long>()
+        // A missed checkpoint keeps its past time, so AlarmManager delivers it immediately and
+        // the consumed marker still guarantees a single ring.
+        val missed = missedPlan(pendingArmed(settings), meetings, settings.alarms, now)
+        (reconcilePlan(meetings, settings.alarms, now) + missed).forEach { alarm ->
             val trigger =
                 AlarmTrigger(alarm.key, alarm.atMillis, TriggerKind.MEETING, alarm.leadTime)
             val omitted = trigger.storageKey in settings.consumed ||
                 trigger.storageKey in settings.skipped
             if (!omitted) {
                 val result = scheduler.schedule(trigger)
-                if (result != AlarmIssue.NONE) issue = result
+                if (result == AlarmIssue.NONE) {
+                    armed[trigger.storageKey] = trigger.atMillis
+                } else {
+                    issue = result
+                }
             }
         }
-        settings.snoozes.forEach { (key, due) ->
-            val trigger = decodeSnooze(key, due)
-            if (trigger != null && key !in settings.skipped && due > now - SNOOZE_MILLIS) {
+        val snoozeIssue = scheduleSnoozes(scheduler, settings, now)
+        return Scheduled(if (snoozeIssue == AlarmIssue.NONE) issue else snoozeIssue, armed)
+    }
+
+    /**
+     * Re-arms the last reconciled checkpoints and snoozes without reading the calendar.
+     *
+     * AlarmManager forgets every alarm on reboot, and Calendar Provider stays locked until the
+     * first unlock. Restoring the saved plan lets alarms ring before then; the next calendar
+     * reconciliation still cancels anything that was moved, cancelled, or declined meanwhile.
+     */
+    suspend fun restoreArmed(): AlarmIssue = mutex.withLock {
+        guardStorage {
+            val access = access().alarmIssue
+            if (access != AlarmIssue.NONE) return@guardStorage access
+            val settings = store.read()
+            val now = clock.millis()
+            var issue = AlarmIssue.NONE
+            val pending = pendingArmed(settings)
+            (pending.filter { it.atMillis >= now } + missedBeforeUnlock(pending, now)).forEach {
+                val trigger = AlarmTrigger(it.key, it.atMillis, TriggerKind.MEETING, it.leadTime)
                 val result = scheduler.schedule(trigger)
                 if (result != AlarmIssue.NONE) issue = result
             }
+            val snoozeIssue = scheduleSnoozes(scheduler, settings, now)
+            if (snoozeIssue == AlarmIssue.NONE) issue else snoozeIssue
         }
-        return issue
     }
 
     suspend fun fire(trigger: AlarmTrigger): AlarmIssue = guardStorage {
@@ -122,55 +161,23 @@ class AlarmOperations(
                 ringing.start(RingingAlarm(trigger, "Test alarm", clock.millis()))
             }
         }
-        if (!permissions.calendar) return@guardStorage AlarmIssue.CALENDAR_ACCESS
-        val selected = store.read().alarms.calendars.keys
-        val current = calendar.instances(
-            trigger.key.instanceBeginMillis,
-            trigger.key.instanceBeginMillis + 1,
-            selected
-        ).firstOrNull { it.key == trigger.key }
         mutex.withLock {
             val settings = store.read()
-            if (!valid(trigger, current, settings)) return@withLock AlarmIssue.NONE
-            val meeting = requireNotNull(current)
+            val key = trigger.storageKey
+            val pending = if (trigger.kind == TriggerKind.SNOOZE) {
+                settings.snoozes[key] == trigger.atMillis
+            } else {
+                key !in settings.consumed
+            }
+            if (!pending || key in settings.skipped) return@withLock AlarmIssue.NONE
+            val begin = trigger.key.instanceBeginMillis
             store.update {
                 it.copy(
-                    consumed = it.consumed +
-                        (trigger.storageKey to (meeting.endMillis + RETENTION_MILLIS)),
-                    snoozes = it.snoozes - trigger.storageKey
+                    consumed = it.consumed + (key to (begin + RETENTION_MILLIS)),
+                    snoozes = it.snoozes - key
                 )
             }
-            ringing.start(
-                RingingAlarm(
-                    trigger,
-                    meeting.title.ifBlank {
-                        "Calendar meeting"
-                    },
-                    meeting.beginMillis
-                )
-            )
-        }
-    }
-
-    private fun valid(
-        trigger: AlarmTrigger,
-        meeting: MeetingInstance?,
-        settings: StoredSettings
-    ): Boolean {
-        if (meeting == null || trigger.storageKey in settings.skipped) return false
-        return if (trigger.kind == TriggerKind.SNOOZE) {
-            settings.snoozes[trigger.storageKey] == trigger.atMillis &&
-                validateTrigger(
-                    ScheduledAlarm(
-                        meeting.key, alarmAt(meeting, trigger.leadTime), trigger.leadTime
-                    ),
-                    meeting, settings.alarms, clock.millis()
-                )
-        } else {
-            trigger.storageKey !in settings.consumed && validateTrigger(
-                ScheduledAlarm(trigger.key, trigger.atMillis, trigger.leadTime),
-                meeting, settings.alarms, clock.millis()
-            )
+            ringing.start(RingingAlarm(trigger, "Calendar meeting", begin))
         }
     }
 
@@ -271,7 +278,60 @@ private suspend fun scheduleTest(
     return result
 }
 
-fun decodeSnooze(key: String, due: Long): AlarmTrigger? {
+private fun cancelCanceledOrDeclinedAlarms(
+    scheduler: ExactAlarmScheduler,
+    meetings: List<MeetingInstance>,
+    snoozes: Map<String, Long>
+): Set<String> = buildSet {
+    for (meeting in meetings) {
+        if (!meeting.cancelled && !meeting.declined) continue
+        // A checkpoint can still be armed with a lead time that was since changed.
+        for (lead in LeadTime.entries) {
+            val trigger = AlarmTrigger(
+                meeting.key,
+                alarmAt(meeting, lead),
+                TriggerKind.MEETING,
+                lead
+            )
+            scheduler.cancel(trigger)
+            val due = snoozes[trigger.storageKey] ?: continue
+            scheduler.cancel(trigger.copy(kind = TriggerKind.SNOOZE, atMillis = due))
+            add(trigger.storageKey)
+        }
+    }
+}
+
+private fun scheduleSnoozes(
+    scheduler: ExactAlarmScheduler,
+    settings: StoredSettings,
+    now: Long
+): AlarmIssue {
+    var issue = AlarmIssue.NONE
+    settings.snoozes.forEach { (key, due) ->
+        val trigger = decodeSnooze(key, due)
+        if (trigger != null && key !in settings.skipped && due > now - SNOOZE_MILLIS) {
+            val result = scheduler.schedule(trigger)
+            if (result != AlarmIssue.NONE) issue = result
+        }
+    }
+    return issue
+}
+
+/** Saved armed checkpoints that have not rung and were not skipped. */
+private fun pendingArmed(settings: StoredSettings): List<ScheduledAlarm> =
+    settings.armed.mapNotNull { (key, atMillis) ->
+        if (key in settings.consumed || key in settings.skipped) return@mapNotNull null
+        decodeTrigger(key, atMillis, TriggerKind.MEETING)?.let {
+            ScheduledAlarm(it.key, it.atMillis, it.leadTime)
+        }
+    }
+
+private data class Scheduled(val issue: AlarmIssue, val armed: Map<String, Long>)
+
+fun decodeSnooze(key: String, due: Long): AlarmTrigger? =
+    decodeTrigger(key, due, TriggerKind.SNOOZE)
+
+private fun decodeTrigger(key: String, atMillis: Long, kind: TriggerKind): AlarmTrigger? {
     val parts = key.split(':').map { it.toLongOrNull() }
     if (parts.size != ALARM_KEY_PARTS) return null
     val event = parts[0]
@@ -280,6 +340,6 @@ fun decodeSnooze(key: String, due: Long): AlarmTrigger? {
     return if (event == null || begin == null || lead == null) {
         null
     } else {
-        AlarmTrigger(AlarmKey(event, begin), due, TriggerKind.SNOOZE, lead)
+        AlarmTrigger(AlarmKey(event, begin), atMillis, kind, lead)
     }
 }

@@ -53,6 +53,102 @@ class AlarmOperationsTest {
         reader.rows = listOf(meeting)
     }
 
+    @Test fun `reconcile records armed checkpoints except consumed and skipped ones`() = runTest {
+        selected()
+        val later = meeting.copy(eventId = 10, beginMillis = now + 120_000)
+        val skipped = meeting.copy(eventId = 11, beginMillis = now + 180_000)
+        reader.rows = listOf(meeting, later, skipped)
+        val consumedKey = AlarmTrigger(later.key, now + 60_000, TriggerKind.MEETING).storageKey
+        val skippedKey = AlarmTrigger(skipped.key, now + 120_000, TriggerKind.MEETING).storageKey
+        store.value = store.value.copy(
+            consumed = mapOf(consumedKey to now + 1_000_000),
+            skipped = mapOf(skippedKey to now + 1_000_000)
+        )
+        engine.reconcile()
+        val armedKey = AlarmTrigger(meeting.key, now, TriggerKind.MEETING).storageKey
+        assertEquals(mapOf(armedKey to now), store.value.armed)
+    }
+
+    @Test fun `restore re-arms saved checkpoints and snoozes without the calendar`() = runTest {
+        selected()
+        engine.reconcile()
+        val snoozeKey = "12:${now + 600_000}:1"
+        val consumedKey = "13:${now + 600_000}:1"
+        store.value = store.value.copy(
+            armed = store.value.armed + mapOf(
+                consumedKey to now + 540_000,
+                // Already started: the locked calendar cannot tell whether it is still running.
+                "14:${now - 1}:1" to now - 60_001
+            ),
+            consumed = mapOf(consumedKey to now + 1_000_000),
+            snoozes = mapOf(snoozeKey to now + 60_000)
+        )
+        // A reboot drops every AlarmManager alarm and the provider is locked until unlock.
+        scheduler.scheduled.clear()
+        reader.failure = true
+        assertEquals(AlarmIssue.NONE, engine.restoreArmed())
+        assertEquals(
+            setOf(
+                AlarmTrigger(meeting.key, now, TriggerKind.MEETING),
+                decodeSnooze(snoozeKey, now + 60_000)
+            ),
+            scheduler.scheduled.values.toSet()
+        )
+    }
+
+    @Test fun `restore reports unavailable exact alarms instead of arming`() = runTest {
+        selected()
+        engine.reconcile()
+        scheduler.scheduled.clear()
+        access = access.copy(exact = false)
+        assertEquals(AlarmIssue.EXACT_ALARMS, engine.restoreArmed())
+        assertTrue(scheduler.scheduled.isEmpty())
+    }
+
+    @Test fun `an armed alarm missed while the app could not run rings once late`() = runTest {
+        selected()
+        engine.reconcile()
+        val trigger = AlarmTrigger(meeting.key, now, TriggerKind.MEETING)
+        // Reboot: AlarmManager forgot the alarm and the app only runs again after it was due.
+        scheduler.scheduled.clear()
+        clockMillis = now + 30_000
+        engine.reconcile()
+        assertEquals(trigger, scheduler.scheduled[trigger.identity])
+        assertEquals(AlarmIssue.NONE, engine.fire(trigger))
+        assertEquals(1, rings.size)
+        scheduler.scheduled.clear()
+        engine.reconcile()
+        assertNull(scheduler.scheduled[trigger.identity])
+    }
+
+    @Test fun `a lead time added after it passed is not replayed`() = runTest {
+        selected()
+        clockMillis = now + 30_000
+        store.value = store.value.copy(
+            alarms = store.value.alarms.copy(leadTimes = setOf(LeadTime.ONE, LeadTime.AT_START))
+        )
+        engine.reconcile()
+        assertEquals(
+            setOf(meeting.beginMillis),
+            scheduler.scheduled.values.map { it.atMillis }.toSet()
+        )
+    }
+
+    @Test fun `restore before unlock replays a missed alarm until its meeting starts`() = runTest {
+        selected()
+        engine.reconcile()
+        val trigger = AlarmTrigger(meeting.key, now, TriggerKind.MEETING)
+        scheduler.scheduled.clear()
+        reader.failure = true
+        clockMillis = now + 30_000
+        assertEquals(AlarmIssue.NONE, engine.restoreArmed())
+        assertEquals(trigger, scheduler.scheduled[trigger.identity])
+        scheduler.scheduled.clear()
+        clockMillis = meeting.beginMillis
+        assertEquals(AlarmIssue.NONE, engine.restoreArmed())
+        assertTrue(scheduler.scheduled.isEmpty())
+    }
+
     @Test fun `snooze silences the current alarm even when scheduling fails`() = runTest {
         selected()
         scheduler.issue = AlarmIssue.SCHEDULING_FAILED
@@ -183,23 +279,38 @@ class AlarmOperationsTest {
         assertEquals(now, scheduler.scheduled.values.single().atMillis)
     }
 
-    @Test fun `trigger consumes only once and deselected cancelled moved meetings do not ring`() =
-        runTest {
+    @Test fun `scan cancels alarms and snoozes for canceled or declined meetings`() = runTest {
+        for (changed in listOf(meeting.copy(cancelled = true), meeting.copy(declined = true))) {
             selected()
-            val trigger = AlarmTrigger(meeting.key, now, TriggerKind.MEETING)
-            engine.fire(trigger)
-            engine.fire(trigger)
-            assertEquals(1, rings.size)
-            rings.clear()
-            store.value = store.value.copy(consumed = emptyMap())
-            reader.rows = listOf(meeting.copy(cancelled = true))
-            engine.fire(trigger)
-            reader.rows = listOf(meeting.copy(beginMillis = now + 120_000))
-            engine.fire(trigger)
-            reader.rows = emptyList()
-            engine.fire(trigger)
-            assertTrue(rings.isEmpty())
+            val other = meeting.copy(eventId = 10)
+            reader.rows = listOf(meeting, other)
+            store.value = store.value.copy(
+                alarms = store.value.alarms.copy(
+                    leadTimes = setOf(LeadTime.ONE, LeadTime.AT_START)
+                )
+            )
+            engine.reconcile()
+            val trigger = scheduler.scheduled.values.first { it.key == meeting.key }
+            engine.snooze(RingingAlarm(trigger, meeting.title, meeting.beginMillis))
+            assertEquals(5, scheduler.scheduled.size)
+
+            reader.rows = listOf(changed, other)
+            engine.reconcile()
+            val remaining = scheduler.scheduled.values.map { it.key }
+            assertEquals(listOf(other.key, other.key), remaining)
+            assertTrue(store.value.snoozes.isEmpty())
         }
+    }
+
+    @Test fun `an armed meeting rings once when its calendar instance is gone`() = runTest {
+        selected()
+        engine.reconcile()
+        val trigger = scheduler.scheduled.values.single()
+        reader.rows = emptyList()
+        engine.fire(trigger)
+        engine.fire(trigger)
+        assertEquals(trigger, rings.single().trigger)
+    }
 
     @Test fun `permission and provider failures are actionable and do not schedule`() = runTest {
         selected()
@@ -241,13 +352,10 @@ class AlarmOperationsTest {
         assertTrue(store.value.consumed.containsKey(alarm.trigger.storageKey))
     }
 
-    @Test fun `early snooze and changed lead time triggers do not ring`() = runTest {
+    @Test fun `early and unregistered snooze triggers do not ring`() = runTest {
         selected()
         engine.fire(AlarmTrigger(meeting.key, now + 60_000, TriggerKind.SNOOZE))
-        store.value = store.value.copy(
-            alarms = store.value.alarms.copy(leadTimes = setOf(LeadTime.FIVE))
-        )
-        engine.fire(AlarmTrigger(meeting.key, now, TriggerKind.MEETING))
+        engine.fire(AlarmTrigger(meeting.key, now, TriggerKind.SNOOZE))
         assertTrue(rings.isEmpty())
     }
 
@@ -336,14 +444,11 @@ class AlarmOperationsTest {
         assertTrue(store.value.snoozes.isEmpty())
     }
 
-    @Test fun `snooze rechecks attendee policy and only rings once`() = runTest {
+    @Test fun `pending snooze rings once without a calendar instance`() = runTest {
         selected()
         val trigger = AlarmTrigger(meeting.key, now, TriggerKind.SNOOZE)
         store.value = store.value.copy(snoozes = mapOf(trigger.storageKey to now))
-        reader.rows = listOf(meeting.copy(hasAttendeeData = false))
-        engine.fire(trigger)
-        assertTrue(rings.isEmpty())
-        reader.rows = listOf(meeting)
+        reader.rows = emptyList()
         engine.fire(trigger)
         engine.fire(trigger)
         assertEquals(1, rings.size)

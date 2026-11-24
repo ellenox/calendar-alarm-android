@@ -26,11 +26,14 @@ import androidx.core.net.toUri
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.ellenox.calendaralarm.application.restartGuide
 import com.ellenox.calendaralarm.domain.MeetingInstance
 import com.ellenox.calendaralarm.platform.ALARM_CHANNEL
 import com.ellenox.calendaralarm.platform.backgroundActivitySettingsIntent
 import com.ellenox.calendaralarm.platform.batterySettingsIntent
+import com.ellenox.calendaralarm.platform.detectedPhoneMaker
 import com.ellenox.calendaralarm.platform.lockScreenSettingsIntent
+import com.ellenox.calendaralarm.platform.openAutostartSettings
 import com.ellenox.calendaralarm.platform.platformLockScreenAccess
 import com.ellenox.calendaralarm.ui.CalendarAlarmTheme
 import com.ellenox.calendaralarm.ui.ConnectedApp
@@ -47,6 +50,8 @@ class MainActivity : ComponentActivity() {
                     LiveViewModel(
                         container.operations,
                         container.settings,
+                        { container.recordRestart(bootBroadcast = false) },
+                        restartGuide(detectedPhoneMaker()),
                         container::access
                     )
                 }
@@ -78,7 +83,7 @@ class MainActivity : ComponentActivity() {
                                 "package:$packageName".toUri()
                             )
                         )
-                    })
+                    }, openAutostart = ::openAutostart)
                 } else {
                     ActiveAlarmContent(container, alarm, alarms.size)
                 }
@@ -178,6 +183,12 @@ class MainActivity : ComponentActivity() {
                     platformLockScreenAccess(this)
                 )
             )
+        }
+    }
+
+    private fun openAutostart() {
+        if (!openAutostartSettings(this)) {
+            Toast.makeText(this, "Phone settings are unavailable.", Toast.LENGTH_LONG).show()
         }
     }
 

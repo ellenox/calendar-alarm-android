@@ -1,6 +1,6 @@
 # Calendar Alarm for Android
 
-Native Kotlin/Compose app that turns selected on-device calendar meetings into alarms. Choose multiple lead times, override timing per calendar, and skip, snooze, or dismiss individual alerts. Meetings are rechecked against Calendar Provider before sound.
+Native Kotlin/Compose app that turns selected on-device calendar meetings into alarms. Choose multiple lead times, override timing per calendar, and skip, snooze, or dismiss individual alerts. Calendar scans cancel alarms for meetings reported as cancelled or declined. Alarm delivery uses a generic meeting label and requires no calendar lookup.
 
 Calendars start off. Access is read-only, and meeting data stays on the device. Exact timing and lock-screen presentation depend on Android permissions and platform restrictions.
 

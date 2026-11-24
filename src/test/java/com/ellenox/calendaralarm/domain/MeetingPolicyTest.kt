@@ -59,6 +59,46 @@ class MeetingPolicyTest {
         assertEquals(1, reconcilePlan(listOf(atHorizon), settings, now).size)
     }
 
+    @Test fun `only the latest armed checkpoint missed per occurrence is replayed`() {
+        val leads = settings.copy(leadTimes = setOf(LeadTime.TEN, LeadTime.FIVE, LeadTime.ONE))
+        val armed = listOf(LeadTime.TEN, LeadTime.FIVE, LeadTime.ONE).map {
+            ScheduledAlarm(meeting.key, alarmAt(meeting, it), it)
+        }
+        // The phone was off from before the ten-minute alarm until after the five-minute one.
+        val bootedAt = alarmAt(meeting, LeadTime.FIVE) + 1
+        assertEquals(listOf(armed[1]), missedPlan(armed, listOf(meeting), leads, bootedAt))
+        // A meeting in progress still alerts once; an ended one does not.
+        assertEquals(
+            listOf(armed[2]),
+            missedPlan(armed, listOf(meeting), leads, meeting.beginMillis + 1)
+        )
+        assertTrue(missedPlan(armed, listOf(meeting), leads, meeting.endMillis).isEmpty())
+        assertTrue(missedPlan(armed, listOf(meeting), leads, armed[0].atMillis).isEmpty())
+    }
+
+    @Test fun `missed checkpoints replay only while the occurrence still matches`() {
+        val armed = listOf(ScheduledAlarm(meeting.key, alarmAt(meeting, LeadTime.ONE)))
+        val late = meeting.beginMillis
+        assertEquals(armed, missedPlan(armed, listOf(meeting), settings, late))
+        assertTrue(missedPlan(armed, emptyList(), settings, late).isEmpty())
+        listOf(meeting.copy(cancelled = true), meeting.copy(declined = true)).forEach {
+            assertTrue(missedPlan(armed, listOf(it), settings, late).isEmpty())
+        }
+        assertTrue(missedPlan(armed, listOf(meeting), AlarmSettings(), late).isEmpty())
+        val changedLead = settings.copy(leadTimes = setOf(LeadTime.FIVE))
+        assertTrue(missedPlan(armed, listOf(meeting), changedLead, late).isEmpty())
+    }
+
+    @Test fun `before unlock a missed checkpoint replays only until its meeting starts`() {
+        val armed = listOf(LeadTime.FIVE, LeadTime.ONE).map {
+            ScheduledAlarm(meeting.key, alarmAt(meeting, it), it)
+        }
+        val late = alarmAt(meeting, LeadTime.ONE) + 1
+        assertEquals(listOf(armed[1]), missedBeforeUnlock(armed, late))
+        assertTrue(missedBeforeUnlock(armed, meeting.beginMillis).isEmpty())
+        assertTrue(missedBeforeUnlock(armed, armed[0].atMillis).isEmpty())
+    }
+
     @Test fun `identity preserves large IDs and recurring occurrences`() {
         val key = meeting.key
         assertEquals(key, meeting.copy(title = "Renamed sample").key)

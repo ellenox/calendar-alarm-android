@@ -15,12 +15,15 @@ android {
         applicationId = "com.ellenox.calendaralarm"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.3.1"
+        versionCode = 9
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -97,7 +100,8 @@ val verifyBoundaries by tasks.registering {
                 check(
                     imports.none {
                         it.contains("ContentResolver") || it.contains("AlarmManager") ||
-                            it.contains("androidx.datastore") || it.contains(".platform.")
+                            it.contains("androidx.datastore") ||
+                            it.contains("com.ellenox.calendaralarm.platform.")
                     }
                 ) { "UI must use application contracts: $source" }
             }

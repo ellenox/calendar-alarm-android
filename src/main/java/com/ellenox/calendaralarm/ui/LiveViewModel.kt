@@ -13,12 +13,15 @@ import com.ellenox.calendaralarm.application.AlarmTrigger
 import com.ellenox.calendaralarm.application.Appearance
 import com.ellenox.calendaralarm.application.CalendarSnapshot
 import com.ellenox.calendaralarm.application.Destination
+import com.ellenox.calendaralarm.application.PhoneMaker
+import com.ellenox.calendaralarm.application.RestartGuide
 import com.ellenox.calendaralarm.application.SetupAction
 import com.ellenox.calendaralarm.application.SetupStage
 import com.ellenox.calendaralarm.application.StoredSettings
 import com.ellenox.calendaralarm.application.TriggerKind
 import com.ellenox.calendaralarm.application.nextSetupStage
 import com.ellenox.calendaralarm.application.previousSetupStage
+import com.ellenox.calendaralarm.application.restartGuide
 import com.ellenox.calendaralarm.domain.AlarmSettings
 import java.io.IOException
 import kotlinx.coroutines.launch
@@ -32,15 +35,19 @@ data class LiveState(
     val loading: Boolean = true,
     val notice: String? = null,
     val undo: AlarmTrigger? = null,
-    val initialized: Boolean = false
+    val initialized: Boolean = false,
+    val restartGuide: RestartGuide = restartGuide(PhoneMaker.OTHER)
 )
 
 class LiveViewModel(
     private val operations: AlarmOperations,
     private val settings: AlarmSettingsStore,
+    // Runs before the scan so a restart the boot receivers missed shows on this open.
+    private val recordOpen: suspend () -> Unit = {},
+    guide: RestartGuide = restartGuide(PhoneMaker.OTHER),
     private val readAccess: () -> AlarmAccess
 ) : ViewModel() {
-    var state by mutableStateOf(LiveState())
+    var state by mutableStateOf(LiveState(restartGuide = guide))
         private set
     private val updates = Mutex()
 
@@ -49,7 +56,12 @@ class LiveViewModel(
     }
 
     fun refresh() {
-        viewModelScope.launch { updates.withLock { load() } }
+        viewModelScope.launch {
+            updates.withLock {
+                recordOpen()
+                load()
+            }
+        }
     }
 
     private suspend fun load(showLoading: Boolean = true) {

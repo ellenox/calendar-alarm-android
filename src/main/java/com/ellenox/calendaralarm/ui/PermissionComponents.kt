@@ -31,6 +31,7 @@ import com.ellenox.calendaralarm.R
 import com.ellenox.calendaralarm.application.AlarmAccess
 import com.ellenox.calendaralarm.application.AlarmIssue
 import com.ellenox.calendaralarm.application.BackgroundActivityAccess
+import com.ellenox.calendaralarm.application.RestartCheck
 
 fun missingPermission(access: AlarmAccess): PermissionStep? = when {
     !access.calendar -> PermissionStep.CALENDAR
@@ -123,7 +124,37 @@ fun PermissionCards(access: AlarmAccess, permission: (PermissionStep) -> Unit) {
 }
 
 @Composable
-fun StatusStrip(state: LiveState, setup: () -> Unit, calendars: () -> Unit) {
+fun StatusStrip(
+    state: LiveState,
+    setup: () -> Unit,
+    calendars: () -> Unit,
+    restart: () -> Unit = {}
+) {
+    val status = statusSummary(state)
+    StatusStripContent(
+        status.title,
+        status.detail,
+        status.attention,
+        status.selected,
+        when (status.action) {
+            StatusAction.RESTART -> restart
+            StatusAction.CALENDARS -> calendars
+            StatusAction.SETUP -> setup
+        }
+    )
+}
+
+private enum class StatusAction { SETUP, CALENDARS, RESTART }
+
+private data class StatusSummary(
+    val title: String,
+    val detail: String?,
+    val attention: Boolean,
+    val selected: Boolean,
+    val action: StatusAction
+)
+
+private fun statusSummary(state: LiveState): StatusSummary {
     val missing = missingPermission(state.access)
     val issue = if (state.snapshot.issue != AlarmIssue.NONE) {
         state.snapshot.issue
@@ -131,22 +162,42 @@ fun StatusStrip(state: LiveState, setup: () -> Unit, calendars: () -> Unit) {
         state.snapshot.settings.issue
     }
     val selected = state.snapshot.settings.alarms.calendars.isNotEmpty()
-    val title = when {
-        state.loading -> "Checking calendars…"
-        missing != null -> "Permission needed"
-        issue != AlarmIssue.NONE -> "Alarms need attention"
-        !selected -> "No calendars selected"
-        else -> "Alarms are on"
+    // A withheld boot broadcast outranks scan issues: alarms may already have been missed.
+    val blocked = missing == null &&
+        state.snapshot.settings.restartCheck == RestartCheck.BLOCKED
+    val title = statusTitle(state.loading, missing, blocked, issue, selected)
+    val detail = if (blocked && !state.loading) {
+        "Your phone kept Calendar Alarm from starting. Tap to fix."
+    } else {
+        statusDetail(missing, issue)
     }
-    val detail = statusDetail(missing, issue)
-    val attention = missing != null || issue != AlarmIssue.NONE
-    StatusStripContent(
+    val action = when {
+        blocked -> StatusAction.RESTART
+        missing == null && !selected -> StatusAction.CALENDARS
+        else -> StatusAction.SETUP
+    }
+    return StatusSummary(
         title,
         detail,
-        attention,
+        missing != null || blocked || issue != AlarmIssue.NONE,
         selected,
-        if (missing == null && !selected) calendars else setup
+        action
     )
+}
+
+private fun statusTitle(
+    loading: Boolean,
+    missing: PermissionStep?,
+    blocked: Boolean,
+    issue: AlarmIssue,
+    selected: Boolean
+): String = when {
+    loading -> "Checking calendars…"
+    missing != null -> "Permission needed"
+    blocked -> "Alarms paused after restart"
+    issue != AlarmIssue.NONE -> "Alarms need attention"
+    !selected -> "No calendars selected"
+    else -> "Alarms are on"
 }
 
 private fun statusDetail(missing: PermissionStep?, issue: AlarmIssue): String? = when {

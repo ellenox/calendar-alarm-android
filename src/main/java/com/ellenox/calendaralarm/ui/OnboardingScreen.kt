@@ -27,7 +27,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -45,7 +49,8 @@ fun OnboardingScreen(
     next: () -> Unit,
     back: () -> Unit,
     later: () -> Unit,
-    safeInsets: WindowInsets = WindowInsets.safeDrawing
+    safeInsets: WindowInsets = WindowInsets.safeDrawing,
+    openAutostart: () -> Unit = {}
 ) {
     val stage = state.snapshot.settings.setupStage
     BackHandler(stage != SetupStage.WELCOME, back)
@@ -124,7 +129,7 @@ fun OnboardingScreen(
                         }
                     }
                 }
-                OnboardingContent(stage, state, change, permission)
+                OnboardingContent(stage, state, change, permission, openAutostart)
                 state.notice?.let { Text(it, color = Muted) }
             }
         }
@@ -136,7 +141,8 @@ private fun OnboardingContent(
     stage: SetupStage,
     state: LiveState,
     change: ((AlarmSettings) -> AlarmSettings) -> Unit,
-    permission: (PermissionStep) -> Unit
+    permission: (PermissionStep) -> Unit,
+    openAutostart: () -> Unit
 ) {
     when (stage) {
         SetupStage.WELCOME -> {
@@ -216,6 +222,15 @@ private fun OnboardingContent(
                 )
             }
             PermissionCards(state.access, permission)
+            var showRestart by rememberSaveable { mutableStateOf(false) }
+            RestartCard(state.restartGuide) { showRestart = true }
+            if (showRestart) {
+                RestartGuideDialog(
+                    state.restartGuide,
+                    state.snapshot.settings.restartCheck,
+                    openAutostart
+                ) { showRestart = false }
+            }
         }
         else -> Unit
     }

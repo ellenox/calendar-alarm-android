@@ -41,14 +41,23 @@ fun ConnectedHome(
     manage: () -> Unit,
     setup: () -> Unit,
     openCalendar: (MeetingInstance) -> Unit,
-    now: Long = System.currentTimeMillis()
+    now: Long = System.currentTimeMillis(),
+    openAutostart: () -> Unit = {}
 ) {
     val all = upcomingAlerts(state.snapshot, now)
     val plan = all.filter { it.storageKey !in state.snapshot.settings.skipped }
     val skipped = all.filter { it.storageKey in state.snapshot.settings.skipped }
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var showRestart by rememberSaveable { mutableStateOf(false) }
     PageTitle(title = "Alarms", subtitle = displayDate(now))
-    StatusStrip(state, setup, manage)
+    StatusStrip(state, setup, manage) { showRestart = true }
+    if (showRestart) {
+        RestartGuideDialog(
+            state.restartGuide,
+            state.snapshot.settings.restartCheck,
+            openAutostart
+        ) { showRestart = false }
+    }
     val next = plan.firstOrNull()
     if (next != null) {
         val meeting = state.snapshot.meetings.first { it.key == next.key }

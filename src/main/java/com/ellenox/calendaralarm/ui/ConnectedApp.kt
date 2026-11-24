@@ -18,7 +18,8 @@ fun ConnectedApp(
     model: LiveViewModel,
     permission: (PermissionStep) -> Unit,
     openCalendar: (MeetingInstance) -> Unit,
-    openAppSettings: () -> Unit = {}
+    openAppSettings: () -> Unit = {},
+    openAutostart: () -> Unit = {}
 ) {
     val state = model.state
     if (!state.initialized) {
@@ -35,7 +36,8 @@ fun ConnectedApp(
             permission,
             { model.setup(SetupAction.NEXT) },
             { model.setup(SetupAction.BACK) },
-            { model.setup(SetupAction.DEFER) }
+            { model.setup(SetupAction.DEFER) },
+            openAutostart = openAutostart
         )
         return
     }
@@ -50,6 +52,7 @@ fun ConnectedApp(
         model::testAlarm, {
             model.setSkipped(it, true)
         }, { model.setSkipped(it, false) }, { model.setup(SetupAction.RESUME) },
-        model::clearNotice, openCalendar, now, openAppSettings = openAppSettings
+        model::clearNotice, openCalendar, now, openAppSettings = openAppSettings,
+        openAutostart = openAutostart
     )
 }

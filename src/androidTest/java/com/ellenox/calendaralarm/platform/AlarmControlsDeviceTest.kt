@@ -6,7 +6,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
 import com.ellenox.calendaralarm.AlarmActivity
 import com.ellenox.calendaralarm.CalendarAlarmApplication
 import com.ellenox.calendaralarm.MainActivity
@@ -25,10 +27,10 @@ import org.junit.Test
 // Runs real, audible test alarms. Never grants permissions or reads/writes calendar fixtures.
 class AlarmControlsDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
-    private val container get() =
-        (compose.activity.application as CalendarAlarmApplication).container
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val container get() = (context.applicationContext as CalendarAlarmApplication).container
     private val triggers = mutableListOf<AlarmTrigger>()
-    private val notifications get() = compose.activity.getSystemService(
+    private val notifications get() = context.getSystemService(
         NotificationManager::class.java
     )
 
@@ -48,7 +50,7 @@ class AlarmControlsDeviceTest {
         container.ringing.alarms.value.filter { it.trigger in triggers }.forEach {
             container.finishAlarm(it, false)
         }
-        triggers.forEach { DeviceAlarms(compose.activity).cancel(it) }
+        triggers.forEach { DeviceAlarms(context).cancel(it) }
         if (triggers.isNotEmpty()) {
             val keys = triggers.map { it.storageKey }.toSet()
             container.settings.update {
@@ -80,6 +82,27 @@ class AlarmControlsDeviceTest {
                 notifications.activeNotifications.none {
                     it.notification.channelId == ALARM_CHANNEL
                 }
+        }
+    }
+
+    @Test fun scheduledAlarmRingsWithMainActivityStopped() {
+        runBlocking {
+            assertEquals(AlarmIssue.NONE, container.operations.testAlarm())
+            val due = requireNotNull(container.settings.read().testAlarmAtMillis)
+            triggers += AlarmTrigger(AlarmKey(0, 0), due, TriggerKind.TEST)
+        }
+
+        val scenario = compose.activityRule.scenario
+        scenario.moveToState(Lifecycle.State.CREATED)
+        try {
+            compose.waitUntil(15_000) {
+                container.ringing.alarms.value.any { it.trigger in triggers } &&
+                    notifications.activeNotifications.any {
+                        it.notification.channelId == ALARM_CHANNEL
+                    }
+            }
+        } finally {
+            scenario.moveToState(Lifecycle.State.RESUMED)
         }
     }
 

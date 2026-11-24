@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,7 +40,7 @@ class SettingsPersistenceTest {
             assertNull(settings.testAlarmAtMillis)
         } finally {
             job.cancelAndJoin()
-            context.filesDir.deleteRecursively()
+            context.filesDir.parentFile?.deleteRecursively()
         }
     }
 
@@ -72,7 +73,7 @@ class SettingsPersistenceTest {
         } finally {
             firstJob.cancelAndJoin()
             secondJob.cancelAndJoin()
-            context.filesDir.deleteRecursively()
+            context.filesDir.parentFile?.deleteRecursively()
         }
     }
 
@@ -95,19 +96,27 @@ class SettingsPersistenceTest {
             assertEquals(SetupStage.COMPLETE, restored.setupStage)
             assertEquals(mapOf(7L to MeetingMode.ALL_TIMED_EVENTS), restored.alarms.calendars)
             assertEquals(Appearance.SYSTEM, restored.appearance)
+            // Alarms must re-arm before unlock, so settings move to device-protected storage.
+            assertFalse(context.preferencesDataStoreFile("calendar_alarm").exists())
+            assertTrue(settingsReadableBeforeUnlock(context))
         } finally {
             oldJob.cancelAndJoin()
             newJob.cancelAndJoin()
-            context.filesDir.deleteRecursively()
+            context.filesDir.parentFile?.deleteRecursively()
         }
     }
 
     private fun isolatedContext(): Context {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
-        val directory = File(base.cacheDir, "settings-test-${UUID.randomUUID()}")
+        val root = File(base.cacheDir, "settings-test-${UUID.randomUUID()}")
+        // Like the real device-protected context, its applicationContext is the normal app.
+        val device = object : ContextWrapper(base) {
+            override fun getFilesDir(): File = File(root, "device")
+        }
         return object : ContextWrapper(base) {
-            override fun getFilesDir(): File = directory
+            override fun getFilesDir(): File = File(root, "credential")
             override fun getApplicationContext(): Context = this
+            override fun createDeviceProtectedStorageContext(): Context = device
         }
     }
 }

@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name">Calendar Alarm</string>
+    <string name="calendar_scan_title">Background calendar scans</string>
+    <string name="calendar_scan_enabled">Periodic calendar checks keep meeting alarms up to date.</string>
+    <string name="calendar_scan_none_today">No more alarms today</string>
+    <plurals name="calendar_scan_today">
+        <item quantity="one">%d more alarm today</item>
+        <item quantity="other">%d more alarms today</item>
+    </plurals>
+    <string name="calendar_scan_permission">Calendar access is needed to check for meeting changes.</string>
 </resources>

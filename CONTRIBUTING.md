@@ -9,7 +9,7 @@ Read [AGENTS.md](AGENTS.md), [PRODUCT.md](PRODUCT.md), [DECISIONS.md](DECISIONS.
 3. Review the diff for unrelated edits, generated files, secrets, and real calendar data.
 4. Describe the change, commands/results, screenshots where useful, skipped checks, and remaining platform limits in the pull request.
 
-Preserve the UI/application/domain/platform boundaries and existing operational identities. Keep calendar access read-only and recheck every real occurrence before sound. Persist settings and minimal operational IDs, never meeting content.
+Preserve the UI/application/domain/platform boundaries and existing operational identities. Keep calendar access read-only and evaluate calendar state during reconciliation. Persist settings and minimal operational IDs, never meeting content.
 
 Behavior changes update DECISIONS.md and affected native/reference tests and local document copies. Use invented fixtures/screenshots and isolated stores. Permission/privacy changes require a product requirement, architecture/user explanation, and updated automated checks. Distinguish unit/fixture checks and test compilation from actual device execution. Record permission, lifecycle, Doze/reboot, exact/full-screen alarm, and OEM limits.
 

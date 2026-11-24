@@ -48,7 +48,8 @@ fun AppSurface(
     openCalendar: (MeetingInstance) -> Unit,
     now: Long,
     safeInsets: WindowInsets = WindowInsets.safeDrawing,
-    openAppSettings: () -> Unit = {}
+    openAppSettings: () -> Unit = {},
+    openAutostart: () -> Unit = {}
 ) {
     val snackbar = remember { SnackbarHostState() }
     BackHandler(state.destination != Destination.ALARMS) { navigate(Destination.ALARMS) }
@@ -104,7 +105,8 @@ fun AppSurface(
                             manage = { navigate(Destination.CALENDARS) },
                             setup = { navigate(Destination.SETTINGS) },
                             openCalendar = openCalendar,
-                            now = now
+                            now = now,
+                            openAutostart = openAutostart
                         )
                         Destination.CALENDARS -> CalendarsScreen(
                             state.snapshot.calendars,
@@ -120,7 +122,8 @@ fun AppSurface(
                             permission,
                             test,
                             resumeSetup,
-                            openAppSettings
+                            openAppSettings,
+                            openAutostart
                         )
                     }
                 }

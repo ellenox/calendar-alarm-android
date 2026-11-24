@@ -1,18 +1,52 @@
 package com.ellenox.calendaralarm.platform
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.os.Build
+import android.os.SystemClock
 import android.provider.CalendarContract
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ellenox.calendaralarm.CalendarAlarmApplication
+import com.ellenox.calendaralarm.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class BackgroundCalendarTest {
+    @Test
+    fun scanNotificationRemainsWhenActivityStops() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        assumeTrue(notifications.areNotificationsEnabled())
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            activity.moveToState(Lifecycle.State.CREATED)
+            assumeTrue(
+                notifications.getNotificationChannel(CALENDAR_SCAN_CHANNEL)?.importance !=
+                    NotificationManager.IMPORTANCE_NONE
+            )
+            val deadline = SystemClock.elapsedRealtime() + 5_000
+            do {
+                val notification = notifications.activeNotifications.singleOrNull {
+                    it.notification.channelId == CALENDAR_SCAN_CHANNEL
+                }?.notification
+                if (notification != null) {
+                    assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
+                    return
+                }
+                SystemClock.sleep(50)
+            } while (SystemClock.elapsedRealtime() < deadline)
+            error("Background calendar scans notification was not posted")
+        }
+    }
+
     @Test
     fun calendarWatchSurvivesRepeatedRegistrationWithoutDuplicateJobs() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

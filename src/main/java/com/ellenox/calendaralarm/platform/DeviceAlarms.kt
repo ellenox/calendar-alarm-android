@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import androidx.core.net.toUri
+import com.ellenox.calendaralarm.MainActivity
 import com.ellenox.calendaralarm.application.ALARM_KEY_PARTS
 import com.ellenox.calendaralarm.application.AlarmAccess
 import com.ellenox.calendaralarm.application.AlarmIssue
@@ -52,9 +53,15 @@ class DeviceAlarms(private val context: Context) : ExactAlarmScheduler {
     override fun schedule(trigger: AlarmTrigger): AlarmIssue {
         if (!deviceAccess(context).exact) return AlarmIssue.EXACT_ALARMS
         return try {
-            alarms.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                trigger.atMillis,
+            val showAlarm = PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE
+            )
+            alarms.setAlarmClock(
+                AlarmManager.AlarmClockInfo(trigger.atMillis, showAlarm),
                 pending(trigger)
             )
             AlarmIssue.NONE

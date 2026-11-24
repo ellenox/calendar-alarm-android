@@ -40,12 +40,17 @@ data class StoredSettings(
     val alarms: AlarmSettings = AlarmSettings(),
     val consumed: Map<String, Long> = emptyMap(),
     val snoozes: Map<String, Long> = emptyMap(),
+    // Meeting checkpoints handed to AlarmManager, so a reboot can re-arm them before unlock.
+    val armed: Map<String, Long> = emptyMap(),
     val lastScan: Long = 0,
     val issue: AlarmIssue = AlarmIssue.NONE,
     val skipped: Map<String, Long> = emptyMap(),
     val setupStage: SetupStage = SetupStage.WELCOME,
     val appearance: Appearance = Appearance.SYSTEM,
-    val testAlarmAtMillis: Long? = null
+    val testAlarmAtMillis: Long? = null,
+    // Settings.Global.BOOT_COUNT when a boot receiver or app open was last recorded.
+    val lastBoot: Int? = null,
+    val restartCheck: RestartCheck = RestartCheck.UNTESTED
 )
 
 enum class TriggerKind { MEETING, SNOOZE, TEST }

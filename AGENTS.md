@@ -31,7 +31,7 @@ Android Calendar Provider is the calendar source of truth.
 
 Calendar Alarm owns its alarm lead time.
 
-Every real meeting trigger re-checks current calendar state before ringing.
+Calendar reconciliation cancels alarms for occurrences returned as cancelled or declined.
 
 ---
 
@@ -151,7 +151,7 @@ For alarms:
 - use deterministic identity from event ID + instance start,
 - make scheduling idempotent,
 - make stale triggers harmless,
-- re-query/re-classify before ringing,
+- evaluate calendar state during reconciliation,
 - keep long-lived `PendingIntent` extras minimal,
 - run the ringing foreground service only while actively ringing,
 - never bypass full-screen intent restrictions with overlays/accessibility.

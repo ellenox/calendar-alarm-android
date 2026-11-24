@@ -20,9 +20,12 @@ import com.ellenox.calendaralarm.MainActivity
 import com.ellenox.calendaralarm.application.AlarmAccess
 import com.ellenox.calendaralarm.application.AlarmTrigger
 import com.ellenox.calendaralarm.application.CalendarSnapshot
+import com.ellenox.calendaralarm.application.PhoneMaker
+import com.ellenox.calendaralarm.application.RestartCheck
 import com.ellenox.calendaralarm.application.RingingAlarm
 import com.ellenox.calendaralarm.application.StoredSettings
 import com.ellenox.calendaralarm.application.TriggerKind
+import com.ellenox.calendaralarm.application.restartGuide
 import com.ellenox.calendaralarm.domain.AlarmKey
 import com.ellenox.calendaralarm.domain.AlarmSettings
 import com.ellenox.calendaralarm.domain.MeetingInstance
@@ -81,6 +84,40 @@ class LiveControlsTest {
                 "Tap to allow lock-screen access in app settings."
         ).performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(1, opens) }
+    }
+
+    @Test fun blockedRestartGuideOpensPhoneSettingsAndReference() {
+        var opens = 0
+        val opened = mutableListOf<String>()
+        val uriHandler = object : UriHandler {
+            override fun openUri(uri: String) {
+                opened += uri
+            }
+        }
+        val state = LiveState(
+            snapshot = CalendarSnapshot(StoredSettings(restartCheck = RestartCheck.BLOCKED)),
+            restartGuide = restartGuide(PhoneMaker.XIAOMI)
+        )
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+                    CalendarAlarmTheme {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            SettingsScreen(state, {}, {}, {}, {}, {}, openAutostart = { opens++ })
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Blocked").performScrollTo().performClick()
+        compose.onNodeWithText("Steps for Xiaomi, Redmi, and POCO phones").assertIsDisplayed()
+        compose.onNodeWithText("Open phone settings").performScrollTo().performClick()
+        compose.onNodeWithText("More help for this phone (opens browser)")
+            .performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(1, opens)
+            assertEquals(listOf("https://dontkillmyapp.com/xiaomi"), opened)
+        }
     }
 
     @Test fun eachMissingPermissionHasAnExplicitGrantAction() {

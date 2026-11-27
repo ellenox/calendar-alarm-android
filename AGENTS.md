@@ -2,12 +2,7 @@
 
 Standalone Android project instructions. This folder contains its own Gradle build, wrapper, tools, and contributor/release documents. No parent or sibling checkout is required.
 
-Read this first. Then read only the focused document relevant to the task:
-
-- product scope and behaviour -> `PRODUCT.md`
-- Android architecture, permissions, lifecycle, reliability, testing -> `architecture.md`
-
-Do not duplicate those documents here.
+Read this first. Then inspect the relevant code and tests.
 
 ---
 
@@ -130,7 +125,7 @@ Rules:
 
 Do not collapse boundaries for convenience. Do not invent layers with no responsibility.
 
-No Hilt/Koin without a demonstrated wiring problem and architecture change. Use the explicit app container in `architecture.md`.
+No Hilt/Koin without a demonstrated wiring problem and architecture change. Use the explicit app container.
 
 ---
 
@@ -305,10 +300,10 @@ smaller change
 → easy rollback
 ```
 
-Build the smallest correct version of the product defined in `PRODUCT.md`.
+Build the smallest correct change consistent with the product invariants.
 
 ## Area checks and release
 
-Run `./scripts/check.sh` from this project (the script also resolves its own path when invoked elsewhere). It runs the canonical local Gradle check plus device-test compilation, release AAB build, and coverage reporting. The app is the root Gradle project; pure domain source/tests live in src/main and src/test. Read DECISIONS.md for agreed scenarios and keep their native tests consistent across projects. Android package/application identity remains unchanged.
+Run `./scripts/check.sh` from this project (the script also resolves its own path when invoked elsewhere). It runs the canonical local Gradle check plus device-test compilation, release AAB build, and coverage reporting. The app is the root Gradle project; pure domain source/tests live in src/main and src/test. Keep native tests for agreed scenarios consistent across projects. Android package/application identity remains unchanged.
 
-Follow `CONTRIBUTING.md` and `RELEASE.md`. Real device/emulator tests, Doze/reboot/OEM behavior, secure signing, Play declarations, privacy/support links, metadata, and license/notice review are separate release requirements. CI release outputs are unsigned unless publisher signing was deliberately configured. Never claim that an AAB build is a Play-ready or approved release.
+Follow `CONTRIBUTING.md`. Real device/emulator tests, Doze/reboot/OEM behavior, secure signing, Play declarations, privacy/support links, metadata, and license/notice review are separate release requirements. CI release outputs are unsigned unless publisher signing was deliberately configured. Never claim that an AAB build is a Play-ready or approved release.

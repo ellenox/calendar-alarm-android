@@ -33,15 +33,14 @@ On an authorized emulator/device:
 ./gradlew connectedDebugAndroidTest
 ```
 
-Device tests can exercise real alarm audio and permissions. See [testing](docs/TESTING.md) and [duplicate-alarm verification](docs/DUPLICATE_ALARMS.md) for platform checks and the audible suite. Building the test APK does not execute device tests.
+Device tests can exercise real alarm audio and permissions. Building the test APK does not execute device tests.
 
 ## Documentation
 
-- [Product](PRODUCT.md) and [alarm decisions](DECISIONS.md).
-- [Architecture](architecture.md) and [Compose components](src/main/java/com/ellenox/calendaralarm/ui/README.md).
+- [Compose components](src/main/java/com/ellenox/calendaralarm/ui/README.md).
 - [Contributing](CONTRIBUTING.md) and [agent instructions](AGENTS.md).
-- [Play release requirements](RELEASE.md), [privacy](PRIVACY.md), and [security](SECURITY.md).
-- [MIT License](LICENSE), [licensing](docs/LICENSING.md), and [third-party notices](THIRD_PARTY_NOTICES.md).
+- [Privacy policy](https://cal-alarm.ellenox.com/privacy) and [security](SECURITY.md).
+- [MIT License](LICENSE).
 
 ## Restrictions
 

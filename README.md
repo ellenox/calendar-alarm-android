@@ -44,6 +44,8 @@ Device tests can exercise real alarm audio and permissions. Building the test AP
 
 ## Restrictions
 
+An already scheduled alarm may still ring after the calendar event is deleted or you revoke Calendar Alarm’s calendar access. The app does not handle event delete yet.
+
 Some devices apply aggressive background and battery restrictions—for example, Xiaomi/Redmi devices with MIUI or HyperOS, and Samsung Galaxy devices with sleeping-app settings. These restrictions can prevent Calendar Alarm from discovering new or changed meetings and setting their alarms while the app is in the background. See [Xiaomi's background autostart guidance](https://www.mi.com/global/support/faq/details/KA-497677/) and [Samsung's sleeping-app guidance](https://www.samsung.com/us/support/answer/ANS10003442/).
 
 Opening and using the app regularly can help: Android considers app usage when deciding background restrictions, so more frequent use may improve background scheduling. **We recommend opening Calendar Alarm at least once every day**, especially after adding or changing meetings. Allow the battery and background access requested during setup. Daily use can help, but does not guarantee that the OS will allow background work. See [Android's App Standby explanation](https://developer.android.com/topic/performance/appstandby).

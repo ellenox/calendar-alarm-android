@@ -12,5 +12,6 @@ fun upcomingAlerts(snapshot: CalendarSnapshot, now: Long): List<AlarmTrigger> {
         .filter { alarm ->
             alarm.atMillis >= now && snapshot.meetings.any { it.key == alarm.key }
         }
-    return (meetings + snoozes).sortedBy { it.atMillis }
+    val quick = settings.quickAlarms.filter { it.atMillis > now }.map { it.trigger }
+    return (meetings + snoozes + quick).sortedWith(compareBy({ it.atMillis }, { it.storageKey }))
 }

@@ -36,6 +36,8 @@ data class AlarmAccess(
         }
 }
 
+enum class AlarmSound { DEVICE_DEFAULT, BELL, CHIME }
+
 data class StoredSettings(
     val alarms: AlarmSettings = AlarmSettings(),
     val consumed: Map<String, Long> = emptyMap(),
@@ -45,15 +47,28 @@ data class StoredSettings(
     val lastScan: Long = 0,
     val issue: AlarmIssue = AlarmIssue.NONE,
     val skipped: Map<String, Long> = emptyMap(),
+    val muted: Map<String, Long> = emptyMap(),
     val setupStage: SetupStage = SetupStage.WELCOME,
+    val sound: AlarmSound = AlarmSound.DEVICE_DEFAULT,
     val appearance: Appearance = Appearance.SYSTEM,
     val testAlarmAtMillis: Long? = null,
     // Settings.Global.BOOT_COUNT when a boot receiver or app open was last recorded.
     val lastBoot: Int? = null,
-    val restartCheck: RestartCheck = RestartCheck.UNTESTED
+    val restartCheck: RestartCheck = RestartCheck.UNTESTED,
+    val canceled: Map<String, Long> = emptyMap(),
+    val masterPaused: Boolean = false,
+    // Reject late broadcasts that were due before alarms resumed.
+    val resumedAtMillis: Long = Long.MIN_VALUE,
+    val quickAlarms: List<QuickAlarm> = emptyList()
 )
 
-enum class TriggerKind { MEETING, SNOOZE, TEST }
+fun StoredSettings.withoutExpired(now: Long): StoredSettings = copy(
+    consumed = consumed.filterValues { expiry -> expiry > now },
+    skipped = skipped.filterValues { expiry -> expiry > now },
+    muted = muted.filterValues { expiry -> expiry > now }
+)
+
+enum class TriggerKind { MEETING, SNOOZE, TEST, QUICK }
 
 const val ALARM_KEY_PARTS = 3
 
@@ -63,25 +78,37 @@ data class AlarmTrigger(
     val kind: TriggerKind,
     val leadTime: LeadTime = LeadTime.ONE
 ) {
-    val storageKey: String get() = "${key.value}:${leadTime.minutes}"
+    val storageKey: String get() =
+        if (kind == TriggerKind.QUICK) {
+            "quick:${key.eventId}"
+        } else {
+            "${key.value}:${leadTime.minutes}"
+        }
     val identity: String get() =
         "calendaralarm://${kind.name.lowercase()}/${key.eventId}/" +
             "${key.instanceBeginMillis}/${leadTime.minutes}"
     val actionKey: String get() = "$identity/$atMillis"
 }
 
-data class RingingAlarm(val trigger: AlarmTrigger, val title: String, val beginMillis: Long)
+data class RingingAlarm(
+    val trigger: AlarmTrigger,
+    val title: String,
+    val beginMillis: Long,
+    val sound: AlarmSound = AlarmSound.DEVICE_DEFAULT
+)
 
 data class CalendarSnapshot(
     val settings: StoredSettings,
     val calendars: List<CalendarSource> = emptyList(),
     val meetings: List<MeetingInstance> = emptyList(),
-    val issue: AlarmIssue = AlarmIssue.NONE
+    val issue: AlarmIssue = AlarmIssue.NONE,
+    val quickIssue: AlarmIssue = AlarmIssue.NONE
 )
 
 class CalendarUnavailable(val issue: AlarmIssue) : Exception(issue.name)
 
 interface CalendarReader {
+    suspend fun eventCalendars(eventIds: Set<Long>): Map<Long, Long>
     suspend fun calendars(): List<CalendarSource>
     suspend fun instances(
         fromMillis: Long,
@@ -101,5 +128,6 @@ interface ExactAlarmScheduler {
 }
 
 interface RingingOutput {
+    suspend fun stopAll()
     suspend fun start(alarm: RingingAlarm): AlarmIssue
 }

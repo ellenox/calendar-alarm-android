@@ -1,8 +1,6 @@
 package com.ellenox.calendaralarm.ui
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -48,21 +45,9 @@ import com.ellenox.calendaralarm.R
 fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (title.isNotBlank()) {
-            Text(title, color = Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            SectionHeading(title)
         }
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Line),
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 3.dp
-        ) {
-            Column(
-                Modifier.background(
-                    Brush.linearGradient(listOf(Raised, MaterialTheme.colorScheme.surface))
-                ),
-                content = content
-            )
-        }
+        Column(content = content)
     }
 }
 

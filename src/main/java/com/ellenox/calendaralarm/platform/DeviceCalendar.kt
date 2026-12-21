@@ -12,13 +12,40 @@ import com.ellenox.calendaralarm.application.CalendarReader
 import com.ellenox.calendaralarm.application.CalendarSource
 import com.ellenox.calendaralarm.application.CalendarUnavailable
 import com.ellenox.calendaralarm.domain.MeetingInstance
+import com.ellenox.calendaralarm.domain.Rsvp
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
+private const val EVENT_QUERY_BATCH_SIZE = 500
+
 class DeviceCalendar(private val resolver: ContentResolver) : CalendarReader {
+    override suspend fun eventCalendars(eventIds: Set<Long>): Map<Long, Long> = buildMap {
+        val events = CalendarContract.Events.CONTENT_URI
+        val id = CalendarContract.Events._ID
+        val calendarId = CalendarContract.Events.CALENDAR_ID
+        val deleted = CalendarContract.Events.DELETED
+        for (batch in eventIds.chunked(EVENT_QUERY_BATCH_SIZE)) {
+            val live: Map<Long, Long> = query { signal ->
+                resolver.query(
+                    events,
+                    arrayOf(id, calendarId),
+                    "$id IN (${batch.joinToString(",") { "?" }}) AND $deleted = 0",
+                    batch.map { it.toString() }.toTypedArray(),
+                    null,
+                    signal
+                )?.use { cursor ->
+                    buildMap {
+                        while (cursor.moveToNext()) put(cursor.getLong(0), cursor.getLong(1))
+                    }
+                } ?: throw CalendarUnavailable(AlarmIssue.PROVIDER_UNAVAILABLE)
+            }
+            putAll(live)
+        }
+    }
+
     override suspend fun calendars(): List<CalendarSource> = query { signal ->
         resolver.query(
             CalendarContract.Calendars.CONTENT_URI,
@@ -92,26 +119,63 @@ val instanceColumns get() = arrayOf(
     CalendarContract.Instances.BEGIN, CalendarContract.Instances.END,
     CalendarContract.Instances.TITLE,
     CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.STATUS,
-    CalendarContract.Instances.SELF_ATTENDEE_STATUS, CalendarContract.Instances.HAS_ATTENDEE_DATA
+    CalendarContract.Instances.SELF_ATTENDEE_STATUS, CalendarContract.Instances.HAS_ATTENDEE_DATA,
+    CalendarContract.Instances.RRULE, CalendarContract.Instances.RDATE,
+    CalendarContract.Instances.ORIGINAL_ID, CalendarContract.Instances.ORIGINAL_SYNC_ID
 )
 
-fun readInstance(cursor: Cursor): MeetingInstance = MeetingInstance(
-    eventId = cursor.number(CalendarContract.Instances.EVENT_ID),
+fun readInstance(cursor: Cursor): MeetingInstance {
+    val eventId = cursor.number(CalendarContract.Instances.EVENT_ID)
+    val originalId = cursor.optionalNumber(CalendarContract.Instances.ORIGINAL_ID)
+    val repeating = isRepeating(
+        rrule = cursor.text(CalendarContract.Instances.RRULE),
+        rdate = cursor.text(CalendarContract.Instances.RDATE),
+        originalId = originalId,
+        originalSyncId = cursor.text(CalendarContract.Instances.ORIGINAL_SYNC_ID)
+    )
+    return readMeeting(cursor, eventId, seriesId(repeating, eventId, originalId))
+}
+
+fun seriesId(repeating: Boolean, eventId: Long, originalId: Long?): Long? =
+    if (repeating) originalId ?: eventId else null
+
+private fun readMeeting(cursor: Cursor, eventId: Long, seriesId: Long?) = MeetingInstance(
+    eventId = eventId,
     calendarId = cursor.number(CalendarContract.Instances.CALENDAR_ID),
     beginMillis = cursor.number(CalendarContract.Instances.BEGIN),
     endMillis = cursor.number(CalendarContract.Instances.END),
-    title = cursor.getString(
-        cursor.getColumnIndexOrThrow(CalendarContract.Instances.TITLE)
-    ).orEmpty(),
+    title = cursor.text(CalendarContract.Instances.TITLE).orEmpty(),
     allDay = cursor.number(CalendarContract.Instances.ALL_DAY) != 0L,
     cancelled = cursor.number(CalendarContract.Instances.STATUS) ==
         CalendarContract.Events.STATUS_CANCELED.toLong(),
-    declined = cursor.number(CalendarContract.Instances.SELF_ATTENDEE_STATUS) ==
-        CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED.toLong(),
-    hasAttendeeData = cursor.number(CalendarContract.Instances.HAS_ATTENDEE_DATA) != 0L
+    response = rsvpFor(cursor.optionalNumber(CalendarContract.Instances.SELF_ATTENDEE_STATUS)),
+    hasAttendeeData = cursor.number(CalendarContract.Instances.HAS_ATTENDEE_DATA) != 0L,
+    seriesId = seriesId
 )
 
-private fun Cursor.number(column: String): Long {
+fun rsvpFor(selfAttendeeStatus: Long?): Rsvp = when (selfAttendeeStatus?.toInt()) {
+    CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED -> Rsvp.ACCEPTED
+    CalendarContract.Attendees.ATTENDEE_STATUS_TENTATIVE -> Rsvp.TENTATIVE
+    CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED -> Rsvp.DECLINED
+    else -> Rsvp.NO_REPLY
+}
+
+fun isRepeating(
+    rrule: String?,
+    rdate: String?,
+    originalId: Long?,
+    originalSyncId: String?
+): Boolean = !rrule.isNullOrBlank() || !rdate.isNullOrBlank() || originalId != null ||
+    !originalSyncId.isNullOrBlank()
+
+private fun Cursor.number(column: String): Long = optionalNumber(column) ?: 0
+
+private fun Cursor.optionalNumber(column: String): Long? {
     val index = getColumnIndexOrThrow(column)
-    return if (isNull(index)) 0 else getLong(index)
+    return if (isNull(index)) null else getLong(index)
+}
+
+private fun Cursor.text(column: String): String? {
+    val index = getColumnIndexOrThrow(column)
+    return if (isNull(index)) null else getString(index)
 }

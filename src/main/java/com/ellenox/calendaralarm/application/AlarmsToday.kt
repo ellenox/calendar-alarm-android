@@ -18,5 +18,7 @@ fun alarmsLeftToday(settings: StoredSettings, nowMillis: Long, zone: ZoneId): In
     val snoozes = settings.snoozes.count { (key, due) ->
         due in today && key !in settings.skipped
     }
-    return meetings + snoozes
+    return meetings + snoozes + settings.quickAlarms.count {
+        it.atMillis in today && it.trigger.storageKey !in settings.skipped
+    }
 }

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -33,8 +31,8 @@ import com.ellenox.calendaralarm.application.AlarmIssue
 import com.ellenox.calendaralarm.application.BackgroundActivityAccess
 import com.ellenox.calendaralarm.application.RestartCheck
 
-fun missingPermission(access: AlarmAccess): PermissionStep? = when {
-    !access.calendar -> PermissionStep.CALENDAR
+fun missingPermission(access: AlarmAccess, quick: Boolean = false): PermissionStep? = when {
+    !quick && !access.calendar -> PermissionStep.CALENDAR
     !access.notifications -> PermissionStep.NOTIFICATIONS
     !access.exact -> PermissionStep.EXACT_ALARMS
     !access.unrestrictedBattery -> PermissionStep.BATTERY
@@ -127,136 +125,56 @@ fun PermissionCards(access: AlarmAccess, permission: (PermissionStep) -> Unit) {
 fun StatusStrip(
     state: LiveState,
     setup: () -> Unit,
-    calendars: () -> Unit,
+    permission: (PermissionStep) -> Unit,
     restart: () -> Unit = {}
 ) {
-    val status = statusSummary(state)
-    StatusStripContent(
-        status.title,
-        status.detail,
-        status.attention,
-        status.selected,
-        when (status.action) {
-            StatusAction.RESTART -> restart
-            StatusAction.CALENDARS -> calendars
-            StatusAction.SETUP -> setup
+    val quick = state.snapshot.settings.quickAlarms.isNotEmpty()
+    val missing = missingPermission(state.access, quick) ?: missingPermission(state.access)
+    val blocked = state.snapshot.settings.restartCheck == RestartCheck.BLOCKED
+    val issue = state.snapshot.issue.takeUnless {
+        it == AlarmIssue.NONE
+    } ?: state.snapshot.settings.issue
+    var selected by rememberSaveable { mutableStateOf<PermissionStep?>(null) }
+    when {
+        missing != null -> WarningRow("${missing.label} needed", missing.explanation) {
+            selected = missing
         }
-    )
-}
-
-private enum class StatusAction { SETUP, CALENDARS, RESTART }
-
-private data class StatusSummary(
-    val title: String,
-    val detail: String?,
-    val attention: Boolean,
-    val selected: Boolean,
-    val action: StatusAction
-)
-
-private fun statusSummary(state: LiveState): StatusSummary {
-    val missing = missingPermission(state.access)
-    val issue = if (state.snapshot.issue != AlarmIssue.NONE) {
-        state.snapshot.issue
-    } else {
-        state.snapshot.settings.issue
+        blocked -> WarningRow(
+            "Alarms paused after restart",
+            "Your phone kept Calendar Alarm from starting. Tap to fix.",
+            restart
+        )
+        issue != AlarmIssue.NONE -> WarningRow("Alarms need attention", issue.message, setup)
     }
-    val selected = state.snapshot.settings.alarms.calendars.isNotEmpty()
-    // A withheld boot broadcast outranks scan issues: alarms may already have been missed.
-    val blocked = missing == null &&
-        state.snapshot.settings.restartCheck == RestartCheck.BLOCKED
-    val title = statusTitle(state.loading, missing, blocked, issue, selected)
-    val detail = if (blocked && !state.loading) {
-        "Your phone kept Calendar Alarm from starting. Tap to fix."
-    } else {
-        statusDetail(missing, issue)
+    selected?.let { step ->
+        PermissionDialog(
+            step,
+            isGranted(state.access, step),
+            { permission(step) }
+        ) { selected = null }
     }
-    val action = when {
-        blocked -> StatusAction.RESTART
-        missing == null && !selected -> StatusAction.CALENDARS
-        else -> StatusAction.SETUP
-    }
-    return StatusSummary(
-        title,
-        detail,
-        missing != null || blocked || issue != AlarmIssue.NONE,
-        selected,
-        action
-    )
-}
-
-private fun statusTitle(
-    loading: Boolean,
-    missing: PermissionStep?,
-    blocked: Boolean,
-    issue: AlarmIssue,
-    selected: Boolean
-): String = when {
-    loading -> "Checking calendars…"
-    missing != null -> "Permission needed"
-    blocked -> "Alarms paused after restart"
-    issue != AlarmIssue.NONE -> "Alarms need attention"
-    !selected -> "No calendars selected"
-    else -> "Alarms are on"
-}
-
-private fun statusDetail(missing: PermissionStep?, issue: AlarmIssue): String? = when {
-    missing == PermissionStep.CALENDAR -> "Allow calendar access to find meetings."
-    missing == PermissionStep.NOTIFICATIONS -> "Allow notifications to receive alarms."
-    missing == PermissionStep.EXACT_ALARMS -> "Allow exact alarms to ring on time."
-    missing == PermissionStep.BATTERY -> "Allow unrestricted battery use for meeting alarms."
-    missing == PermissionStep.BACKGROUND_ACTIVITY -> "Allow background activity for meeting alarms."
-    issue != AlarmIssue.NONE -> issue.message
-    else -> null
 }
 
 @Composable
-private fun StatusStripContent(
-    title: String,
-    detail: String?,
-    attention: Boolean,
-    selected: Boolean,
-    action: () -> Unit
-) {
+private fun WarningRow(title: String, detail: String, action: () -> Unit) {
+    val warning = MaterialTheme.colorScheme.onSecondaryContainer
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(
-            role = Role.Button,
-            onClick = action
-        ).background(
-            if (attention) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
-        ).heightIn(min = 44.dp).padding(
-            horizontal = if (attention) 14.dp else 2.dp,
-            vertical = if (attention) 14.dp else 0.dp
-        ),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = action)
+            .background(MaterialTheme.colorScheme.secondaryContainer).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(
-            painterResource(
-                when {
-                    attention -> R.drawable.ic_design_bell
-                    selected -> R.drawable.ic_design_check
-                    else -> R.drawable.ic_design_calendar
-                }
-            ),
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = if (attention) Ink else MaterialTheme.colorScheme.tertiary
-        )
+        Icon(painterResource(R.drawable.ic_design_bell), null, Modifier.size(18.dp), tint = warning)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                title,
-                color = Ink,
-                fontSize = 14.sp,
-                fontWeight = if (attention) FontWeight.SemiBold else FontWeight.Medium
-            )
-            detail?.let { Text(it, color = Muted, fontSize = 14.sp) }
+            Text(title, color = warning, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(detail, color = warning, fontSize = 14.sp)
         }
         Icon(
             painterResource(R.drawable.ic_design_chevron),
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-            tint = Muted
+            null,
+            Modifier.size(16.dp),
+            tint = warning
         )
     }
 }

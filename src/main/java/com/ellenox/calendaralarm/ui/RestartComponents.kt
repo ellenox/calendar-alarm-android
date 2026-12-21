@@ -43,7 +43,7 @@ fun RestartGuideDialog(
 @Composable
 fun RestartCard(guide: RestartGuide, show: () -> Unit) {
     val maker = guide.maker.label ?: return
-    RaisedPanel {
+    FlatPanel {
         Text("Keep alarms after restarts", fontWeight = FontWeight.SemiBold)
         Text(
             "$maker phones can stop apps from starting after a restart, which clears alarms. " +

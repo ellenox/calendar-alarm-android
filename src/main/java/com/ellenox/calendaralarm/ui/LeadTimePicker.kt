@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
@@ -19,10 +20,13 @@ fun LeadTimePicker(selected: Set<LeadTime>, changed: (Set<LeadTime>) -> Unit) {
                 selected = lead in selected,
                 onClick = { changed(toggleAlarmTime(selected, lead)) },
                 label = { Text(lead.label) },
-                border = BorderStroke(1.dp, if (lead in selected) Accent else Line),
+                border = BorderStroke(
+                    1.dp,
+                    if (lead in selected) Accent else MaterialTheme.colorScheme.outline
+                ),
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Low,
-                    selectedLabelColor = Ink
+                    selectedContainerColor = Accent,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                 )
             )
         }

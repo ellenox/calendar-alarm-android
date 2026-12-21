@@ -16,7 +16,7 @@ class MeetingPolicyTest {
         assertFalse(qualifies(meeting.copy(calendarId = 2), settings, now))
         assertFalse(qualifies(meeting.copy(allDay = true), settings, now))
         assertFalse(qualifies(meeting.copy(cancelled = true), settings, now))
-        assertFalse(qualifies(meeting.copy(declined = true), settings, now))
+        assertFalse(qualifies(meeting.copy(response = Rsvp.DECLINED), settings, now))
         assertFalse(qualifies(meeting.copy(hasAttendeeData = false), settings, now))
         assertFalse(qualifies(meeting.copy(beginMillis = now, endMillis = now + 1), settings, now))
         assertFalse(qualifies(meeting.copy(endMillis = now), settings, now))
@@ -29,7 +29,70 @@ class MeetingPolicyTest {
         assertTrue(qualifies(event, fallback, now))
         assertFalse(qualifies(event.copy(allDay = true), fallback, now))
         assertFalse(qualifies(event.copy(cancelled = true), fallback, now))
-        assertFalse(qualifies(event.copy(declined = true), fallback, now))
+        assertFalse(qualifies(event.copy(response = Rsvp.DECLINED), fallback, now))
+    }
+
+    @Test fun `rsvp filter skips declined unless the calendar opts in`() {
+        Rsvp.entries.forEach { response ->
+            assertEquals(
+                response != Rsvp.DECLINED,
+                qualifies(meeting.copy(response = response), settings, now)
+            )
+        }
+        val declinedOnly = settings.copy(
+            eventFilters = mapOf(1L to EventFilter(setOf(Rsvp.DECLINED)))
+        )
+        assertTrue(qualifies(meeting.copy(response = Rsvp.DECLINED), declinedOnly, now))
+        assertFalse(qualifies(meeting.copy(response = Rsvp.ACCEPTED), declinedOnly, now))
+        val cancelled = meeting.copy(response = Rsvp.DECLINED, cancelled = true)
+        assertFalse(qualifies(cancelled, declinedOnly, now))
+    }
+
+    @Test fun `repeat filter keeps repeating or one time events for its own calendar`() {
+        val series = meeting.copy(seriesId = meeting.eventId)
+        val repeating = settings.copy(
+            eventFilters = mapOf(1L to EventFilter(repeat = RepeatFilter.REPEATING))
+        )
+        val oneTime = settings.copy(
+            eventFilters = mapOf(1L to EventFilter(repeat = RepeatFilter.ONE_TIME))
+        )
+        val otherCalendar = settings.copy(
+            eventFilters = mapOf(2L to EventFilter(repeat = RepeatFilter.REPEATING))
+        )
+        assertTrue(qualifies(series, settings, now))
+        assertTrue(qualifies(series, repeating, now))
+        assertFalse(qualifies(meeting, repeating, now))
+        assertTrue(qualifies(meeting, oneTime, now))
+        assertFalse(qualifies(series, oneTime, now))
+        assertTrue(qualifies(meeting, otherCalendar, now))
+    }
+
+    @Test fun `filters combine with existing rules and keep occurrences separate`() {
+        val day = 86_400_000L
+        val filtered = settings.copy(
+            eventFilters = mapOf(1L to EventFilter(setOf(Rsvp.NO_REPLY), RepeatFilter.REPEATING))
+        )
+        val first = meeting.copy(seriesId = meeting.eventId)
+        val second = first.copy(
+            beginMillis = first.beginMillis + day,
+            endMillis = first.endMillis + day
+        )
+        assertEquals(2, reconcilePlan(listOf(first, second), filtered, now).size)
+        assertFalse(qualifies(first.copy(hasAttendeeData = false), filtered, now))
+        assertFalse(qualifies(first.copy(allDay = true), filtered, now))
+        assertFalse(qualifies(first.copy(response = Rsvp.ACCEPTED), filtered, now))
+        assertTrue(excludedByCalendar(first.copy(response = Rsvp.ACCEPTED), filtered))
+        assertFalse(excludedByCalendar(first, filtered))
+    }
+
+    @Test fun `a trigger for an event the filter now excludes is invalid`() {
+        val trigger = ScheduledAlarm(meeting.key, meeting.beginMillis - 60_000, LeadTime.ONE)
+        val oneTime = settings.copy(
+            eventFilters = mapOf(1L to EventFilter(repeat = RepeatFilter.ONE_TIME))
+        )
+        assertTrue(validateTrigger(trigger, meeting, oneTime, trigger.atMillis))
+        val series = meeting.copy(seriesId = meeting.eventId)
+        assertFalse(validateTrigger(trigger, series, oneTime, trigger.atMillis))
     }
 
     @Test fun `lead time is owned by this app`() {
@@ -81,7 +144,7 @@ class MeetingPolicyTest {
         val late = meeting.beginMillis
         assertEquals(armed, missedPlan(armed, listOf(meeting), settings, late))
         assertTrue(missedPlan(armed, emptyList(), settings, late).isEmpty())
-        listOf(meeting.copy(cancelled = true), meeting.copy(declined = true)).forEach {
+        listOf(meeting.copy(cancelled = true), meeting.copy(response = Rsvp.DECLINED)).forEach {
             assertTrue(missedPlan(armed, listOf(it), settings, late).isEmpty())
         }
         assertTrue(missedPlan(armed, listOf(meeting), AlarmSettings(), late).isEmpty())
@@ -121,7 +184,8 @@ class MeetingPolicyTest {
             )
         )
         assertFalse(validateTrigger(trigger, meeting.copy(cancelled = true), settings, fireTime))
-        assertFalse(validateTrigger(trigger, meeting.copy(declined = true), settings, fireTime))
+        val declined = meeting.copy(response = Rsvp.DECLINED)
+        assertFalse(validateTrigger(trigger, declined, settings, fireTime))
         assertFalse(validateTrigger(trigger, meeting, AlarmSettings(), fireTime))
         assertFalse(validateTrigger(trigger, meeting, settings, fireTime - 1))
         assertFalse(validateTrigger(trigger, meeting, settings, meeting.endMillis))

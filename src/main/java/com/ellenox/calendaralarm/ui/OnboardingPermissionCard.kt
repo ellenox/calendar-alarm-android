@@ -1,7 +1,6 @@
 package com.ellenox.calendaralarm.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,12 +32,10 @@ fun OnboardingPermissionCard(step: PermissionStep, granted: Boolean, allow: () -
     Surface(
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, Line),
-        shadowElevation = 3.dp,
         color = Color.Transparent
     ) {
         BoxWithConstraints(
             Modifier.fillMaxWidth()
-                .background(Brush.linearGradient(listOf(Raised, MaterialTheme.colorScheme.surface)))
         ) {
             // Match the reference’s wrapped action on narrow screens.
             val wrapAction = maxWidth <= 312.dp
@@ -103,10 +99,7 @@ private fun PermissionCardAction(granted: Boolean, allow: () -> Unit) {
     } else {
         OutlinedButton(
             onClick = allow,
-            modifier = Modifier.heightIn(min = 44.dp).background(
-                Brush.linearGradient(listOf(Raised, Low)),
-                RoundedCornerShape(12.dp)
-            ),
+            modifier = Modifier.heightIn(min = 44.dp),
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, Line),
             colors = ButtonDefaults.outlinedButtonColors(

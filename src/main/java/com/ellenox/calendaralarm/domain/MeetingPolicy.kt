@@ -18,7 +18,8 @@ data class AlarmSettings(
     val calendars: Map<Long, MeetingMode> = emptyMap(),
     val leadTimes: Set<LeadTime> = setOf(LeadTime.ONE),
     val calendarLeadTimes: Map<Long, Set<LeadTime>> = emptyMap(),
-    val calendarModes: Map<Long, MeetingMode> = emptyMap()
+    val calendarModes: Map<Long, MeetingMode> = emptyMap(),
+    val eventFilters: Map<Long, EventFilter> = emptyMap()
 ) {
     val leadTime: LeadTime get() = leadTimes.minBy { it.minutes }
 }
@@ -34,10 +35,12 @@ data class MeetingInstance(
     val title: String,
     val allDay: Boolean = false,
     val cancelled: Boolean = false,
-    val declined: Boolean = false,
-    val hasAttendeeData: Boolean = true
+    val response: Rsvp = Rsvp.NO_REPLY,
+    val hasAttendeeData: Boolean = true,
+    val seriesId: Long? = null
 ) {
     val key: AlarmKey get() = AlarmKey(eventId, beginMillis)
+    val repeats: Boolean get() = seriesId != null
 }
 
 data class AlarmKey(val eventId: Long, val instanceBeginMillis: Long) {
@@ -58,9 +61,10 @@ fun qualifies(meeting: MeetingInstance, settings: AlarmSettings, nowMillis: Long
 
 private fun eligible(meeting: MeetingInstance, settings: AlarmSettings, nowMillis: Long): Boolean {
     val mode = settings.calendars[meeting.calendarId] ?: return false
-    return !meeting.allDay && !meeting.cancelled && !meeting.declined &&
+    return !meeting.allDay && !meeting.cancelled &&
         meeting.endMillis > nowMillis && meeting.endMillis > meeting.beginMillis &&
-        (mode == MeetingMode.ALL_TIMED_EVENTS || meeting.hasAttendeeData)
+        (mode == MeetingMode.ALL_TIMED_EVENTS || meeting.hasAttendeeData) &&
+        passesEventFilter(meeting, eventFilter(settings, meeting.calendarId))
 }
 
 fun alarmAt(meeting: MeetingInstance, leadTime: LeadTime): Long =

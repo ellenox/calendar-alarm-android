@@ -1,7 +1,6 @@
 package com.ellenox.calendaralarm.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,9 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -30,12 +26,12 @@ import androidx.compose.ui.unit.sp
 import com.ellenox.calendaralarm.R
 
 @Composable
-fun RaisedPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
+fun FlatPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.fillMaxWidth().shadow(3.dp, shape).clip(shape)
-            .background(Brush.linearGradient(listOf(Raised, MaterialTheme.colorScheme.surface)))
-            .border(1.dp, Line.copy(alpha = 0.7f), shape).padding(20.dp),
+        modifier.fillMaxWidth().background(
+            MaterialTheme.colorScheme.surface,
+            RoundedCornerShape(12.dp)
+        ).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content
     )
@@ -58,7 +54,7 @@ fun ActionButton(
         onClick,
         modifier.fillMaxWidth(),
         enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (inverted) Low else Accent,
             contentColor = if (inverted) Ink else MaterialTheme.colorScheme.onPrimary
@@ -88,20 +84,9 @@ fun SectionHeading(title: String, detail: String = "") {
 
 @Composable
 fun OutlineNote(title: String, body: String) {
-    RaisedPanel {
+    FlatPanel {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(body, color = Muted, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-fun BrandHeader() {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        ClockMark(Modifier.size(22.dp))
-        Text("Calendar Alarm", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

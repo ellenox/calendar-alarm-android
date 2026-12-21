@@ -22,7 +22,14 @@ val sampleNow: Long = sampleTime(10, 42)
 val sampleMeetings = listOf(
     MeetingInstance(101, 1, sampleTime(11, 0), sampleTime(11, 45), "Project review"),
     MeetingInstance(102, 2, sampleTime(13, 30), sampleTime(14, 0), "A fresh perspective"),
-    MeetingInstance(103, 1, sampleTime(15, 0), sampleTime(15, 30), "Team catch-up"),
+    MeetingInstance(
+        103,
+        1,
+        sampleTime(15, 0),
+        sampleTime(15, 30),
+        "Team catch-up",
+        seriesId = 103
+    ),
     MeetingInstance(
         104,
         3,

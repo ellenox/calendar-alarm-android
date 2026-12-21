@@ -1,8 +1,10 @@
 package com.ellenox.calendaralarm.application
 
 import com.ellenox.calendaralarm.domain.AlarmSettings
+import com.ellenox.calendaralarm.domain.EventFilter
 import com.ellenox.calendaralarm.domain.LeadTime
 import com.ellenox.calendaralarm.domain.MeetingMode
+import com.ellenox.calendaralarm.domain.Rsvp
 
 enum class SetupAction { NEXT, BACK, DEFER, RESUME }
 
@@ -59,5 +61,20 @@ fun setCalendarMode(settings: AlarmSettings, id: Long, mode: MeetingMode): Alarm
 fun toggleAlarmTime(selected: Set<LeadTime>, time: LeadTime): Set<LeadTime> = when {
     time !in selected -> selected + time
     selected.size > 1 -> selected - time
+    else -> selected
+}
+
+fun setEventFilter(settings: AlarmSettings, id: Long, filter: EventFilter): AlarmSettings =
+    settings.copy(
+        eventFilters = if (filter == EventFilter()) {
+            settings.eventFilters - id
+        } else {
+            settings.eventFilters + (id to filter)
+        }
+    )
+
+fun toggleResponse(selected: Set<Rsvp>, response: Rsvp): Set<Rsvp> = when {
+    response !in selected -> selected + response
+    selected.size > 1 -> selected - response
     else -> selected
 }

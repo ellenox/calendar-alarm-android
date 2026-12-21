@@ -27,9 +27,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.ellenox.calendaralarm.application.AlarmIssue
+import com.ellenox.calendaralarm.application.AlarmOff
+import com.ellenox.calendaralarm.application.AlarmSound
 import com.ellenox.calendaralarm.application.AlarmTrigger
 import com.ellenox.calendaralarm.application.Appearance
 import com.ellenox.calendaralarm.application.Destination
+import com.ellenox.calendaralarm.application.PreviewOutcome
 import com.ellenox.calendaralarm.domain.AlarmSettings
 import com.ellenox.calendaralarm.domain.MeetingInstance
 
@@ -49,11 +53,22 @@ fun AppSurface(
     now: Long,
     safeInsets: WindowInsets = WindowInsets.safeDrawing,
     openAppSettings: () -> Unit = {},
-    openAutostart: () -> Unit = {}
+    setMasterPaused: (Boolean) -> Unit = {},
+    openAutostart: () -> Unit = {},
+    saveQuick: SaveQuick = { _, _, _, _ -> },
+    setSound: (AlarmSound) -> Unit = {},
+    previewFilter: PreviewFilter = { _, _ ->
+        PreviewOutcome.Unavailable(
+            AlarmIssue.PROVIDER_UNAVAILABLE
+        )
+    },
+    setOff: (AlarmOff, Boolean) -> Unit = { off, turnOff ->
+        if (turnOff) skip(off.trigger) else restore(off.trigger)
+    }
 ) {
     val snackbar = remember { SnackbarHostState() }
     BackHandler(state.destination != Destination.ALARMS) { navigate(Destination.ALARMS) }
-    LaunchedEffect(state.notice, state.undo?.storageKey) {
+    LaunchedEffect(state.notice, state.undo) {
         state.notice?.let { notice ->
             val undo = state.undo
             val result = snackbar.showSnackbar(
@@ -63,7 +78,7 @@ fun AppSurface(
                 duration = SnackbarDuration.Long
             )
             clearNotice()
-            if (result == SnackbarResult.ActionPerformed && undo != null) restore(undo)
+            if (result == SnackbarResult.ActionPerformed && undo != null) setOff(undo, false)
         }
     }
     Scaffold(
@@ -95,25 +110,29 @@ fun AppSurface(
                     ).fillMaxSize().verticalScroll(scroll).padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(22.dp)
                 ) {
-                    BrandHeader()
                     if (state.loading) LinearProgressIndicator()
                     when (state.destination) {
                         Destination.ALARMS -> ConnectedHome(
                             state,
                             skip,
                             restore,
+                            saveQuick = saveQuick,
+                            setMasterPaused = setMasterPaused,
+                            permission = permission,
                             manage = { navigate(Destination.CALENDARS) },
                             setup = { navigate(Destination.SETTINGS) },
                             openCalendar = openCalendar,
                             now = now,
-                            openAutostart = openAutostart
+                            openAutostart = openAutostart,
+                            setOff = setOff
                         )
                         Destination.CALENDARS -> CalendarsScreen(
                             state.snapshot.calendars,
                             state.snapshot.settings.alarms,
                             state.access.calendar,
                             change,
-                            { permission(PermissionStep.CALENDAR) }
+                            { permission(PermissionStep.CALENDAR) },
+                            previewFilter
                         )
                         Destination.SETTINGS -> SettingsScreen(
                             state,
@@ -123,7 +142,8 @@ fun AppSurface(
                             test,
                             resumeSetup,
                             openAppSettings,
-                            openAutostart
+                            openAutostart,
+                            setSound
                         )
                     }
                 }

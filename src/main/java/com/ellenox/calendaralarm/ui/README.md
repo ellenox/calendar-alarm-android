@@ -5,12 +5,14 @@ Screens compose reusable UI with data and callbacks. They do not access Calendar
 | Android source | Responsibility | Design reference |
 | --- | --- | --- |
 | `Theme.kt` | Semantic light/dark colors and bundled typography | `styles/tokens.css` |
-| `Components.kt` | Raised panels, buttons, titles, labels, brand | `components/primitives.js` |
-| `ClockArtwork.kt` | Native clock mark and dial | `icons.js` |
+| `Components.kt` | Flat panels, buttons, titles and labels | `components/primitives.js` |
+| `ClockArtwork.kt` | Native clock mark | `icons.js` |
 | `SettingsComponents.kt` | Settings groups/rows, choice rows, bounded dialog | `components/settings-list.js`, `components/dialogs.js` |
 | `LeadTimePicker.kt` | Shared multi-select times and summaries | `components/lead-time-picker.js` |
 | `CalendarComponents.kt` | Calendar cards, selection, access card, settings dialog | `components/calendar-card.js`, `components/calendar-settings.js` |
-| `AlarmComponents.kt` | Next alarm, agenda rows, details, management controls | `components/alarm-card.js`, `components/dialogs.js` |
+| `EventFilterDialog.kt` | Per-calendar RSVP, repeat and title rule draft with Save, Preview matches and Back | `components/alarm-forms.js` (`eventFilterForm`) |
+| `FormControls.kt` | Select fields, plain text inputs, outlined/text buttons and link rows drawn to the reference's form styles | `styles/components.css` (`.form-field`, `.title-rule`, `.button`, `.settings-row`) |
+| `AlarmComponents.kt` | Next alarm, agenda rows, details, occurrence/series turn-off choice, management controls | `components/alarm-card.js`, `components/dialogs.js` |
 | `PermissionComponents.kt` | Access status, explanations, permission rows/cards | `components/device-setup.js` |
 | `Navigation.kt` | Bottom navigation and native icon geometry | `components/navigation.js` |
 | `OnboardingScreen.kt` | Four-screen setup using shared controls | `screens/onboarding.js` |

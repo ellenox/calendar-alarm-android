@@ -26,7 +26,7 @@ Android Calendar Provider is the calendar source of truth.
 
 Calendar Alarm owns its alarm lead time.
 
-Calendar reconciliation cancels alarms for occurrences returned as cancelled or declined.
+Calendar reconciliation cancels alarms for occurrences returned as cancelled, and for occurrences a calendar's RSVP, repeat or title filter excludes (declined by default). User-typed title rules are explicit settings; hidden title heuristics stay forbidden.
 
 ---
 

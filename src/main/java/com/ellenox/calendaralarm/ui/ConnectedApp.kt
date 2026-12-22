@@ -52,7 +52,12 @@ fun ConnectedApp(
         model::testAlarm, {
             model.setSkipped(it, true)
         }, { model.setSkipped(it, false) }, { model.setup(SetupAction.RESUME) },
-        model::clearNotice, openCalendar, now, openAppSettings = openAppSettings,
-        openAutostart = openAutostart
+        model.clearNotice, openCalendar, now, openAppSettings = openAppSettings,
+        openAutostart = openAutostart,
+        saveQuick = model.saveQuick,
+        setSound = model.setSound,
+        setMasterPaused = model::setMasterPaused,
+        previewFilter = model.previewFilter,
+        setOff = model.setOff
     )
 }

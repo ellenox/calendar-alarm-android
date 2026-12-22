@@ -52,6 +52,8 @@ class MainActivity : ComponentActivity() {
                         container.settings,
                         { container.recordRestart(bootBroadcast = false) },
                         restartGuide(detectedPhoneMaker()),
+                        container.settings.changes,
+                        container.calendar,
                         container::access
                     )
                 }

@@ -1,8 +1,12 @@
 package com.ellenox.calendaralarm.application
 
 import com.ellenox.calendaralarm.domain.AlarmSettings
+import com.ellenox.calendaralarm.domain.EventFilter
 import com.ellenox.calendaralarm.domain.LeadTime
 import com.ellenox.calendaralarm.domain.MeetingMode
+import com.ellenox.calendaralarm.domain.RepeatFilter
+import com.ellenox.calendaralarm.domain.Rsvp
+import com.ellenox.calendaralarm.domain.eventFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -149,5 +153,22 @@ class SetupFlowTest {
         val multiple = toggleAlarmTime(setOf(LeadTime.ONE), LeadTime.TEN)
         assertEquals(setOf(LeadTime.ONE, LeadTime.TEN), multiple)
         assertEquals(setOf(LeadTime.TEN), toggleAlarmTime(multiple, LeadTime.ONE))
+    }
+
+    @Test fun `rsvp choices keep at least one reply selected`() {
+        val one = setOf(Rsvp.ACCEPTED)
+        assertEquals(one, toggleResponse(one, Rsvp.ACCEPTED))
+        assertEquals(setOf(Rsvp.ACCEPTED, Rsvp.DECLINED), toggleResponse(one, Rsvp.DECLINED))
+        assertEquals(one, toggleResponse(setOf(Rsvp.ACCEPTED, Rsvp.DECLINED), Rsvp.DECLINED))
+    }
+
+    @Test fun `event filters survive turning a calendar off and default filters are not stored`() {
+        val filter = EventFilter(setOf(Rsvp.ACCEPTED), RepeatFilter.ONE_TIME)
+        val enabled = setCalendarEnabled(AlarmSettings(), 3, true)
+        val filtered = setEventFilter(enabled, 3, filter)
+        val reenabled = setCalendarEnabled(setCalendarEnabled(filtered, 3, false), 3, true)
+        assertEquals(filter, eventFilter(reenabled, 3))
+        assertTrue(setEventFilter(filtered, 3, EventFilter()).eventFilters.isEmpty())
+        assertEquals(EventFilter(), eventFilter(AlarmSettings(), 3))
     }
 }

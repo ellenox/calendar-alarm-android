@@ -25,6 +25,7 @@ import com.ellenox.calendaralarm.application.AlarmAccess
 import com.ellenox.calendaralarm.application.CalendarSnapshot
 import com.ellenox.calendaralarm.application.SetupStage
 import com.ellenox.calendaralarm.application.StoredSettings
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -64,6 +65,10 @@ class SafeAreaDeviceTest {
         compose.waitForIdle()
         assertInside("Get started", bottom = 48)
         assertInside("Set up later", bottom = 48)
+        val title = compose.onNodeWithText("Meeting alarms").fetchSemanticsNode().boundsInRoot
+        val start = compose.onNodeWithText("Get started").fetchSemanticsNode().boundsInRoot
+        assertEquals(start.center.x, title.center.x, 1f)
+        assertTrue(title.center.y > start.top / 3f)
         compose.runOnIdle { sideCutout.value = true }
         assertInside("Get started", left = 64, right = 16, bottom = 48)
         assertInside("Set up later", left = 64, right = 16, bottom = 48)
@@ -118,7 +123,7 @@ class SafeAreaDeviceTest {
             }
         }
         compose.waitForIdle()
-        assertInside("Calendar Alarm", left = 56, top = 64, right = 24)
+        assertInside("Choose your calendars", left = 56, top = 64, right = 24)
         val viewport = compose.onRoot().fetchSemanticsNode().boundsInRoot
         val tab = compose.onNode(hasText("Calendars") and isSelectable())
         tab.assertIsDisplayed()

@@ -1,7 +1,6 @@
 package com.ellenox.calendaralarm.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -23,13 +20,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ellenox.calendaralarm.R
 import com.ellenox.calendaralarm.application.AlarmTrigger
+import com.ellenox.calendaralarm.application.OffScope
 import com.ellenox.calendaralarm.application.TriggerKind
 import com.ellenox.calendaralarm.domain.MeetingInstance
 import java.time.Instant
@@ -47,119 +47,63 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun NextAlarmCard(
     alarm: AlarmTrigger,
-    meeting: MeetingInstance,
-    calendar: String,
+    info: AlarmInfo,
     ready: Boolean,
-    now: Long,
+    alarmSwitch: @Composable (AlarmTrigger, String) -> Unit,
     details: () -> Unit
 ) {
-    val dark = Paper.luminance() < 0.5f
-    val cardLine = if (dark) Color(0xFF4C5143) else Color(0xFFCBC9C0)
-    val cardInk = if (dark) Color(0xFFF0F0E7) else Ink
-    val cardMuted = if (dark) Color(0xFFBFC4B2) else Color(0xFF62645B)
-    val cardAccent = if (dark) Color(0xFFD2DAC0) else Color(0xFF53594A)
-    val background = if (dark) {
-        listOf(Color(0xFF35392F), Color(0xFF24271F))
-    } else {
-        listOf(Color(0xFFF6F5EF), Color(0xFFDFDDD5))
-    }
-    Surface(
-        modifier = Modifier.clickable(role = Role.Button, onClick = details),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, cardLine),
-        color = Color.Transparent,
-        shadowElevation = 3.dp
-    ) {
-        Column(
-            Modifier.fillMaxWidth().background(Brush.linearGradient(background))
-                .padding(start = 24.dp, top = 16.dp, end = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+    val title = info.title
+    val date = displayDate(alarm.atMillis)
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (ready) "Next alarm" else "Permission needed",
-                    color = cardAccent,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.78.sp
+                    if (ready) "Next alarm" else "Planned alarm",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium
                 )
-                IconButton(onClick = details, modifier = Modifier.size(44.dp)) {
+                IconButton(onClick = details) {
                     Icon(
                         painterResource(R.drawable.ic_design_more),
-                        contentDescription = "Alarm options for ${meeting.title}",
-                        modifier = Modifier.size(22.dp),
-                        tint = cardInk
+                        contentDescription = "Alarm options for $title",
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val clockSize = (maxWidth.value * 0.18f).coerceIn(40f, 64f).sp
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            displayTime(alarm.atMillis),
-                            color = cardInk,
-                            fontSize = clockSize,
-                            lineHeight = clockSize * 1.05f,
-                            fontWeight = FontWeight.Normal,
-                            letterSpacing = clockSize * -0.035f,
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontFeatureSettings = "lnum, tnum"
-                            )
-                        )
-                        Text(alarm.alertLabel, color = cardMuted, fontSize = 14.sp)
-                    }
-                    SignalDial(Modifier.size(80.dp), cardAccent)
-                }
+            BoxWithConstraints(
+                Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = details)
+            ) {
+                val limit = with(LocalDensity.current) { (maxWidth / 2.6f).toSp() }
+                val size = minOf(64f, limit.value).sp
+                Text(
+                    displayTime(alarm.atMillis),
+                    fontSize = size,
+                    lineHeight = size * 1.1f,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = size * -0.035f,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontFeatureSettings = "lnum, tnum"
+                    )
+                )
             }
-            Column {
-                HorizontalDivider(color = cardLine)
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 18.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            meeting.title.ifBlank { "Calendar meeting" },
-                            color = cardInk,
-                            fontSize = 18.sp,
-                            lineHeight = 25.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            "${displayTime(meeting.beginMillis)}–" +
-                                "${displayTime(meeting.endMillis)} · $calendar",
-                            color = cardMuted,
-                            fontSize = 14.sp
-                        )
-                    }
-                    if (ready) {
-                        Text(
-                            "In ${Math.round((alarm.atMillis - now) / 60_000.0)} min",
-                            Modifier.padding(top = 3.dp)
-                                .background(MaterialTheme.colorScheme.surface, CircleShape)
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            color = Ink,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "$date · ${info.timing}",
+                    Modifier.weight(1f),
+                    color = Muted,
+                    fontSize = 14.sp
+                )
+                alarmSwitch(alarm, info.title)
+            }
+            HorizontalDivider(color = Line)
+            Column(
+                Modifier.fillMaxWidth().clickable(
+                    role = Role.Button,
+                    onClick = details
+                ).padding(top = 12.dp)
+            ) {
+                Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                info.detail?.let { Text(it, color = Muted, fontSize = 14.sp) }
             }
         }
     }
@@ -168,40 +112,55 @@ fun NextAlarmCard(
 @Composable
 fun AgendaRow(
     alarm: AlarmTrigger,
-    meeting: MeetingInstance,
-    calendar: String,
-    off: Boolean = false,
+    info: AlarmInfo,
+    alarmSwitch: @Composable (AlarmTrigger, String) -> Unit,
     details: () -> Unit
 ) {
-    val title = meeting.title.ifBlank { "Calendar meeting" }
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = details).padding(18.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.width(48.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                displayTime(alarm.atMillis),
-                color = if (off) Muted else Ink,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(if (off) "Off" else "Alarm", color = Muted, fontSize = 13.sp)
+        BoxWithConstraints(
+            Modifier.weight(
+                1f
+            ).clickable(role = Role.Button, onClick = details).padding(vertical = 12.dp)
+        ) {
+            val time: @Composable () -> Unit = {
+                Text(
+                    displayTime(alarm.atMillis),
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontFeatureSettings = "lnum, tnum"
+                    )
+                )
+            }
+            val description: @Composable () -> Unit = {
+                Column {
+                    Text(
+                        info.title,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "${displayDate(alarm.atMillis)} · ${info.rowTiming}",
+                        color = Muted,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+            if (maxWidth < 220.dp || LocalDensity.current.fontScale > 1.3f) {
+                Column {
+                    time()
+                    description()
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    time()
+                    description()
+                }
+            }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                title,
-                color = if (off) Muted else Ink,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text("$calendar · ${alarm.alertLabel}", color = Muted, fontSize = 14.sp)
-        }
-        Icon(
-            painterResource(R.drawable.ic_design_chevron),
-            contentDescription = null,
-            modifier = Modifier.size(15.dp),
-            tint = Muted
-        )
+        alarmSwitch(alarm, info.title)
     }
 }
 
@@ -213,13 +172,22 @@ fun AlarmDetailsDialog(
     off: Boolean,
     toggle: () -> Unit,
     openCalendar: () -> Unit,
-    close: () -> Unit
+    close: () -> Unit,
+    muted: OffScope? = null,
+    chooseScope: (() -> Unit)? = null,
+    unmute: () -> Unit = {}
 ) {
+    val header = when {
+        muted == OffScope.SERIES -> "Series off"
+        muted == OffScope.OCCURRENCE -> "Occurrence off"
+        off -> "Alarm off"
+        else -> "Alarm details"
+    }
     AppDialog(
         meeting.title.ifBlank { "Calendar meeting" },
         close,
         showDone = false,
-        headerLabel = if (off) "Alarm off" else "Alarm details",
+        headerLabel = header,
         showClose = true
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -237,10 +205,7 @@ fun AlarmDetailsDialog(
             ) {
                 OutlinedButton(
                     onClick = openCalendar,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).background(
-                        Brush.linearGradient(listOf(Raised, Low)),
-                        RoundedCornerShape(12.dp)
-                    ),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, Line),
                     colors = ButtonDefaults.outlinedButtonColors(
@@ -251,24 +216,38 @@ fun AlarmDetailsDialog(
                 ) {
                     Text("Open in calendar", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
-                if (off) {
-                    ActionButton("Turn on this alarm", toggle)
-                } else {
-                    TextButton(
-                        onClick = toggle,
-                        modifier = Modifier.heightIn(min = 44.dp),
-                        colors = ButtonDefaults.textButtonColors(contentColor = Ink),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            "Turn off this alarm",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                when {
+                    muted == OffScope.SERIES -> ActionButton("Turn on the series", unmute)
+                    muted == OffScope.OCCURRENCE -> ActionButton("Turn on this occurrence", unmute)
+                    off -> {
+                        ActionButton("Turn on this alarm", toggle)
+                        chooseScope?.let { TextAction("Turn off occurrence or series", it) }
                     }
+                    else -> TextAction("Turn off this alarm", chooseScope ?: toggle)
                 }
             }
         }
+    }
+}
+
+@Composable
+fun MuteScopeDialog(turnOff: (OffScope) -> Unit, cancel: () -> Unit, close: () -> Unit = cancel) {
+    var scope by rememberSaveable { mutableStateOf(OffScope.OCCURRENCE) }
+    AppDialog("Turn off repeating alarm", close, showDone = false, showClose = true) {
+        Column {
+            ChoiceRow(
+                "This occurrence",
+                "Turn off all alarm times for this event only.",
+                selected = scope == OffScope.OCCURRENCE
+            ) { scope = OffScope.OCCURRENCE }
+            ChoiceRow(
+                "Entire series",
+                "Turn off alarms for every occurrence of this event.",
+                selected = scope == OffScope.SERIES
+            ) { scope = OffScope.SERIES }
+        }
+        ActionButton("Turn off", { turnOff(scope) })
+        TextAction("Cancel", cancel)
     }
 }
 

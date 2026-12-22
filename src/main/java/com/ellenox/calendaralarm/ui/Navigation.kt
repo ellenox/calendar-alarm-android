@@ -2,7 +2,6 @@ package com.ellenox.calendaralarm.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -25,11 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -65,9 +63,7 @@ fun BottomNavigation(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 val highlight = if (active) {
-                    Modifier.shadow(2.dp, CircleShape)
-                        .background(Brush.linearGradient(listOf(Raised, Low)), CircleShape)
-                        .border(1.dp, Line, CircleShape)
+                    Modifier.background(Accent, CircleShape)
                 } else {
                     Modifier
                 }
@@ -76,11 +72,11 @@ fun BottomNavigation(
                         .clip(CircleShape).indication(interactions, ripple(bounded = false)),
                     contentAlignment = Alignment.Center
                 ) {
-                    NavigationIcon(tab, if (active) Ink else Muted)
+                    NavigationIcon(tab, if (active) MaterialTheme.colorScheme.onPrimary else Muted)
                 }
                 Text(
                     tab.label,
-                    color = if (active) Ink else Muted,
+                    color = if (active) Accent else Muted,
                     fontSize = 14.sp,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
                 )

@@ -5,6 +5,7 @@ import android.os.UserManager
 import android.provider.Settings
 import android.util.Log
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -13,15 +14,26 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.ellenox.calendaralarm.application.AlarmIssue
 import com.ellenox.calendaralarm.application.AlarmSettingsStore
+import com.ellenox.calendaralarm.application.AlarmSound
 import com.ellenox.calendaralarm.application.Appearance
 import com.ellenox.calendaralarm.application.RestartCheck
 import com.ellenox.calendaralarm.application.SetupStage
 import com.ellenox.calendaralarm.application.StoredSettings
+import com.ellenox.calendaralarm.application.decodeQuick
 import com.ellenox.calendaralarm.domain.AlarmSettings
+import com.ellenox.calendaralarm.domain.DEFAULT_RESPONSES
+import com.ellenox.calendaralarm.domain.EventFilter
 import com.ellenox.calendaralarm.domain.LeadTime
 import com.ellenox.calendaralarm.domain.MeetingMode
+import com.ellenox.calendaralarm.domain.RepeatFilter
+import com.ellenox.calendaralarm.domain.Rsvp
+import com.ellenox.calendaralarm.domain.TitleEffect
+import com.ellenox.calendaralarm.domain.TitleMatch
+import com.ellenox.calendaralarm.domain.TitleMode
+import com.ellenox.calendaralarm.domain.TitleRule
 import java.io.File
 import java.io.IOException
+import java.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -31,7 +43,8 @@ private const val SETTINGS_NAME = "calendar_alarm"
 
 /**
  * Settings live in device-protected storage so alarms can be re-armed and ring before the first
- * unlock after a reboot. The file holds only IDs, offsets, and timestamps, never meeting content.
+ * unlock after a reboot. The file holds operational state and user-entered quick labels and title
+ * filter terms, never meeting content.
  */
 class DeviceSettings(
     private val context: Context,
@@ -44,14 +57,21 @@ class DeviceSettings(
     }
     private val calendars = stringSetPreferencesKey("calendars")
     private val modes = stringSetPreferencesKey("calendar_modes")
+    private val filters = stringSetPreferencesKey("calendar_event_filters")
     private val setupStage = stringPreferencesKey("setup_stage")
+    private val sound = stringPreferencesKey("alarm_sound")
     private val appearance = stringPreferencesKey("appearance")
     private val leads = stringSetPreferencesKey("lead_times")
     private val overrides = stringSetPreferencesKey("calendar_lead_times")
+    private val canceled = stringSetPreferencesKey("canceled")
     private val consumed = stringSetPreferencesKey("consumed")
     private val snoozes = stringSetPreferencesKey("snoozes")
+    private val resumedAt = longPreferencesKey("resumed_at")
+    private val quick = stringSetPreferencesKey("quick_alarms")
+    private val masterPaused = booleanPreferencesKey("master_paused")
     private val armed = stringSetPreferencesKey("armed")
     private val skipped = stringSetPreferencesKey("skipped")
+    private val muted = stringSetPreferencesKey("muted")
     private val lastScan = longPreferencesKey("last_scan")
     private val issue = stringPreferencesKey("issue")
     private val testAlarmAt = longPreferencesKey("test_alarm_at")
@@ -72,16 +92,25 @@ class DeviceSettings(
             preferences[modes] = updated.alarms.calendarModes.map {
                 "${it.key}:${it.value.name}"
             }.toSet()
+            preferences[filters] = updated.alarms.eventFilters.map { (id, filter) ->
+                encodeEventFilter(id, filter)
+            }.toSet()
             preferences[setupStage] = updated.setupStage.name
+            preferences[sound] = updated.sound.name
             preferences[appearance] = updated.appearance.name
             preferences[leads] = updated.alarms.leadTimes.map { it.name }.toSet()
             preferences[overrides] = updated.alarms.calendarLeadTimes.map {
                 "${it.key}:${it.value.joinToString(",") { lead -> lead.name }}"
             }.toSet()
+            preferences[canceled] = updated.canceled.map { "${it.key}=${it.value}" }.toSet()
             preferences[consumed] = updated.consumed.map { "${it.key}=${it.value}" }.toSet()
             preferences[snoozes] = updated.snoozes.map { "${it.key}=${it.value}" }.toSet()
+            preferences[resumedAt] = updated.resumedAtMillis
+            preferences[quick] = updated.quickAlarms.map { it.encode() }.toSet()
+            preferences[masterPaused] = updated.masterPaused
             preferences[armed] = updated.armed.map { "${it.key}=${it.value}" }.toSet()
             preferences[skipped] = updated.skipped.map { "${it.key}=${it.value}" }.toSet()
+            preferences[muted] = updated.muted.map { "${it.key}=${it.value}" }.toSet()
             preferences[lastScan] = updated.lastScan
             preferences[issue] = updated.issue.name
             preferences[restartCheck] = updated.restartCheck.name
@@ -118,16 +147,24 @@ class DeviceSettings(
                 selected,
                 times.ifEmpty { setOf(LeadTime.ONE) },
                 custom,
-                savedModes
+                savedModes,
+                preferences[filters].orEmpty().mapNotNull(::decodeEventFilter).toMap()
             ),
+            canceled = decodeEntries(preferences[canceled]),
             consumed = decodeEntries(preferences[consumed]),
             snoozes = decodeEntries(preferences[snoozes]),
+            resumedAtMillis = preferences[resumedAt] ?: Long.MIN_VALUE,
+            quickAlarms = preferences[quick].orEmpty().mapNotNull(::decodeQuick),
+            masterPaused = preferences[masterPaused] ?: false,
             armed = decodeEntries(preferences[armed]),
             lastScan = preferences[lastScan] ?: 0,
             issue = AlarmIssue.entries.find { it.name == preferences[issue] } ?: AlarmIssue.NONE,
             skipped = decodeEntries(preferences[skipped]),
+            muted = decodeEntries(preferences[muted]),
             setupStage = SetupStage.entries.find { it.name == preferences[setupStage] }
                 ?: if (selected.isNotEmpty()) SetupStage.COMPLETE else SetupStage.WELCOME,
+            sound = AlarmSound.entries.find { it.name == preferences[sound] }
+                ?: AlarmSound.DEVICE_DEFAULT,
             appearance = Appearance.entries.find { it.name == preferences[appearance] }
                 ?: Appearance.SYSTEM,
             testAlarmAtMillis = preferences[testAlarmAt],
@@ -149,6 +186,53 @@ class DeviceSettings(
             val value = it.substringAfter('=').toLongOrNull()
             if (value == null) null else it.substringBefore('=') to value
         }.toMap()
+}
+
+fun encodeEventFilter(calendarId: Long, filter: EventFilter): String {
+    val replies = filter.responses.joinToString(",") { it.name }
+    val rules = filter.titleRules.joinToString(";") {
+        "${it.effect.name},${it.match.name},${termEncoder.encodeToString(it.pattern.toByteArray())}"
+    }
+    return "$calendarId:$replies|${filter.repeat.name}|${filter.titleMode.name}|$rules"
+}
+
+fun decodeEventFilter(entry: String): Pair<Long, EventFilter>? {
+    val id = entry.substringBefore(':').toLongOrNull() ?: return null
+    // Records saved before title rules end after the repeat part.
+    val parts = entry.substringAfter(':').split('|').iterator()
+    val next = { if (parts.hasNext()) parts.next() else "" }
+    val names = next().split(',')
+    val repeat = next()
+    val mode = next()
+    return id to EventFilter(
+        Rsvp.entries.filter { it.name in names }.toSet().ifEmpty { DEFAULT_RESPONSES },
+        RepeatFilter.entries.find { it.name == repeat } ?: RepeatFilter.ANY,
+        TitleMode.entries.find { it.name == mode } ?: TitleMode.ANY,
+        next().split(';').mapNotNull(::decodeTitleRule)
+    )
+}
+
+private val termEncoder = Base64.getUrlEncoder().withoutPadding()
+
+private fun decodeTitleRule(value: String): TitleRule? {
+    val (effectName, matchName, term) =
+        value.split(',').takeIf { it.size == TITLE_RULE_FIELDS } ?: return null
+    val effect = TitleEffect.entries.find { it.name == effectName }
+    val match = TitleMatch.entries.find { it.name == matchName }
+    val pattern = decodeTerm(term)
+    return if (effect == null || match == null || pattern == null) {
+        null
+    } else {
+        TitleRule(effect, match, pattern)
+    }
+}
+
+private const val TITLE_RULE_FIELDS = 3
+
+private fun decodeTerm(term: String): String? = try {
+    String(Base64.getUrlDecoder().decode(term), Charsets.UTF_8)
+} catch (_: IllegalArgumentException) {
+    null
 }
 
 /** Android's restart counter, or null where the device does not report it. */

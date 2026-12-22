@@ -1,7 +1,6 @@
 package com.ellenox.calendaralarm.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -38,13 +36,15 @@ import com.ellenox.calendaralarm.R
 import com.ellenox.calendaralarm.application.CalendarSource
 import com.ellenox.calendaralarm.application.setCalendarEnabled
 import com.ellenox.calendaralarm.application.setCalendarMode
+import com.ellenox.calendaralarm.application.setEventFilter
 import com.ellenox.calendaralarm.domain.AlarmSettings
 import com.ellenox.calendaralarm.domain.MeetingMode
 import com.ellenox.calendaralarm.domain.alertTimes
+import com.ellenox.calendaralarm.domain.eventFilter
 
 @Composable
 fun CalendarAccessCard(onboarding: Boolean = true, allow: () -> Unit) {
-    RaisedPanel {
+    FlatPanel {
         Icon(
             painter = painterResource(R.drawable.ic_design_calendar),
             contentDescription = null,
@@ -72,23 +72,47 @@ fun CalendarList(
     calendars: List<CalendarSource>,
     settings: AlarmSettings,
     change: ((AlarmSettings) -> AlarmSettings) -> Unit,
-    compact: Boolean = false
+    compact: Boolean = false,
+    previewFilter: PreviewFilter? = null
 ) {
     var editing by rememberSaveable { mutableStateOf<Long?>(null) }
-    calendars.forEach { calendar ->
-        CalendarCard(
-            calendar,
-            settings,
-            { enabled -> change { setCalendarEnabled(it, calendar.id, enabled) } },
-            if (compact) {
-                null
-            } else {
-                { editing = calendar.id }
-            }
-        )
+    var filtering by rememberSaveable { mutableStateOf(false) }
+    Column {
+        calendars.forEachIndexed { index, calendar ->
+            if (index > 0) HorizontalDivider(color = Line)
+            CalendarCard(
+                calendar,
+                settings,
+                { enabled -> change { setCalendarEnabled(it, calendar.id, enabled) } },
+                if (compact) {
+                    null
+                } else {
+                    { editing = calendar.id }
+                }
+            )
+        }
     }
     calendars.find { it.id == editing }?.let { calendar ->
-        CalendarSettingsDialog(calendar, settings, change) { editing = null }
+        if (filtering) {
+            EventFilterDialog(
+                calendar,
+                eventFilter(settings, calendar.id),
+                save = { filter ->
+                    change { setEventFilter(it, calendar.id, filter) }
+                    filtering = false
+                },
+                back = { filtering = false },
+                preview = previewFilter?.let { read -> { draft -> read(calendar.id, draft) } },
+                close = {
+                    filtering = false
+                    editing = null
+                }
+            )
+        } else {
+            CalendarSettingsDialog(calendar, settings, change, { filtering = true }) {
+                editing = null
+            }
+        }
     }
 }
 
@@ -99,48 +123,31 @@ fun CalendarCard(
     toggle: (Boolean) -> Unit,
     edit: (() -> Unit)?
 ) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Line),
-        shadowElevation = 3.dp,
-        color = MaterialTheme.colorScheme.surface
-    ) {
-        Column(
-            Modifier.fillMaxWidth()
-                .background(Brush.linearGradient(listOf(Raised, MaterialTheme.colorScheme.surface)))
-                .padding(18.dp)
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                CalendarBadge()
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(calendar.name, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        calendar.account,
-                        color = Muted,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                Switch(
-                    calendar.id in settings.calendars,
-                    toggle,
-                    Modifier.semantics {
-                        contentDescription = "Alarms for ${calendar.name}"
-                    },
-                    colors = calendarSwitchColors()
+            CalendarBadge()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(calendar.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    calendar.account,
+                    color = Muted,
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
-            if (edit != null) {
-                Column(Modifier.padding(top = 16.dp)) {
-                    HorizontalDivider(color = Line)
-                    CalendarAlarmSettingsRow(
-                        timingSummary(alertTimes(settings, calendar.id)),
-                        edit
-                    )
-                }
-            }
+            Switch(
+                calendar.id in settings.calendars,
+                toggle,
+                Modifier.semantics {
+                    contentDescription = "Alarms for ${calendar.name}"
+                },
+                colors = alarmSwitchColors()
+            )
+        }
+        if (edit != null) {
+            CalendarAlarmSettingsRow(timingSummary(alertTimes(settings, calendar.id)), edit)
         }
     }
 }
@@ -177,6 +184,7 @@ fun CalendarSettingsDialog(
     calendar: CalendarSource,
     settings: AlarmSettings,
     change: ((AlarmSettings) -> AlarmSettings) -> Unit,
+    editFilters: () -> Unit,
     close: () -> Unit
 ) {
     AppDialog(calendar.name, close, headerLabel = "Alarm settings") {
@@ -184,14 +192,11 @@ fun CalendarSettingsDialog(
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, Line),
-                shadowElevation = 3.dp,
                 color = MaterialTheme.colorScheme.surface
             ) {
                 Row(
                     Modifier.fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(listOf(Raised, MaterialTheme.colorScheme.surface))
-                        ).padding(16.dp),
+                        .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -207,7 +212,7 @@ fun CalendarSettingsDialog(
                         calendar.id in settings.calendars,
                         { enabled -> change { setCalendarEnabled(it, calendar.id, enabled) } },
                         Modifier.semantics { contentDescription = "Alarms for ${calendar.name}" },
-                        colors = calendarSwitchColors()
+                        colors = alarmSwitchColors()
                     )
                 }
             }
@@ -245,7 +250,7 @@ fun CalendarSettingsDialog(
                                 }
                             },
                             Modifier.semantics { contentDescription = "Use default alarm times" },
-                            colors = calendarSwitchColors()
+                            colors = alarmSwitchColors()
                         )
                     }
                 }
@@ -281,20 +286,21 @@ fun CalendarSettingsDialog(
                 }
             }
             Text(
-                "All-day events and declined or cancelled meetings won’t ring.",
+                "All-day and cancelled events won’t ring.",
                 color = Muted,
                 style = MaterialTheme.typography.bodySmall
             )
+            LinkRow("Event filters", "Title, RSVP, repeats", editFilters)
         }
     }
 }
 
 @Composable
-private fun calendarSwitchColors(): SwitchColors = SwitchDefaults.colors(
+fun alarmSwitchColors(): SwitchColors = SwitchDefaults.colors(
     checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
     checkedTrackColor = MaterialTheme.colorScheme.secondary,
     checkedBorderColor = MaterialTheme.colorScheme.secondary,
-    uncheckedThumbColor = MaterialTheme.colorScheme.onSecondary,
+    uncheckedThumbColor = Muted,
     uncheckedTrackColor = Low,
-    uncheckedBorderColor = Line
+    uncheckedBorderColor = MaterialTheme.colorScheme.outline
 )

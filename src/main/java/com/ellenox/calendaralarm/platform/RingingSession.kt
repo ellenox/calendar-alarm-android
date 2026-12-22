@@ -14,6 +14,10 @@ class RingingSession(private val context: Context) : RingingOutput {
     private val current = MutableStateFlow<List<RingingAlarm>>(emptyList())
     val alarms = current.asStateFlow()
 
+    override suspend fun stopAll() = withContext(Dispatchers.Main) {
+        current.value = emptyList()
+    }
+
     override suspend fun start(alarm: RingingAlarm): AlarmIssue = withContext(Dispatchers.Main) {
         if (current.value.any {
                 it.trigger.storageKey == alarm.trigger.storageKey

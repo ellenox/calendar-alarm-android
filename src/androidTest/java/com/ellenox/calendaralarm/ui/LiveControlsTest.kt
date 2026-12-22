@@ -44,6 +44,30 @@ class LiveControlsTest {
         }
     }
 
+    @Test fun quickAlarmDraftSurvivesSaveFailureWithoutCalendarAccess() {
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                CalendarAlarmTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        ConnectedHome(
+                            LiveState(),
+                            {},
+                            {},
+                            {},
+                            {},
+                            {},
+                            saveQuick = { _, _, _, done -> done("Save failed") }
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Add alarm").performClick()
+        compose.onNodeWithText("Save alarm").performScrollTo().performClick()
+        compose.onNodeWithText("Save failed").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Label (optional)").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun privacyOpensPublishedPolicy() {
         val opened = mutableListOf<String>()
         val uriHandler = object : UriHandler {
@@ -181,10 +205,26 @@ class LiveControlsTest {
             }
         }
         compose.waitForIdle()
+        compose.onNodeWithText("Planned alarm").assertIsDisplayed()
+        compose.onNodeWithText("Unrestricted battery needed").performClick()
+        compose.onNodeWithText("Not now").performClick()
+        compose.runOnIdle {
+            val access = state.value.access.copy(unrestrictedBattery = true)
+            state.value = state.value.copy(access = access)
+        }
+        val alarmSwitch = compose.onNode(
+            androidx.compose.ui.test.hasContentDescription(
+                "Alarm for Invented appointment,",
+                substring = true
+            )
+        )
+        alarmSwitch.performScrollTo().performClick()
+        compose.onNodeWithText("Turned off (1) ⌃").performScrollTo().assertIsDisplayed()
+        alarmSwitch.performScrollTo().performClick()
         compose.onNodeWithContentDescription("Alarm options for Invented appointment")
             .performScrollTo().performClick()
         compose.onNodeWithText("Turn off this alarm").performClick()
-        compose.onNodeWithText("Turned off (1) ⌄").performScrollTo().performClick()
+        compose.onNodeWithText("Turned off (1) ⌃").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(meeting.title).performScrollTo().performClick()
         compose.onNodeWithText("Turn on this alarm").performClick()
         compose.onNodeWithText("Next alarm").performScrollTo().assertIsDisplayed()

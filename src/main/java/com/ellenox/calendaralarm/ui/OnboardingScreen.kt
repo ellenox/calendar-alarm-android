@@ -1,8 +1,6 @@
 package com.ellenox.calendaralarm.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,10 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ellenox.calendaralarm.R
 import com.ellenox.calendaralarm.application.SetupStage
@@ -91,17 +90,22 @@ fun OnboardingScreen(
             }
         }
     ) { insets ->
+        val welcome = stage == SetupStage.WELCOME
         val scroll = key(stage) { rememberScrollState() }
         Box(
             Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets),
-            contentAlignment = Alignment.TopCenter
+            contentAlignment = if (welcome) Alignment.Center else Alignment.TopCenter
         ) {
             Column(
-                Modifier.widthIn(max = 600.dp).fillMaxSize().verticalScroll(scroll).padding(24.dp),
+                Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(scroll).padding(24.dp),
+                horizontalAlignment = if (welcome) {
+                    Alignment.CenterHorizontally
+                } else {
+                    Alignment.Start
+                },
                 verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                BrandHeader()
-                if (stage != SetupStage.WELCOME) {
+                if (!welcome) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = back) {
                             Icon(
@@ -117,16 +121,6 @@ fun OnboardingScreen(
                             else -> 3
                         }
                         Text("Step $index of 3", Modifier.weight(1f), color = Muted)
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            repeat(3) { dot ->
-                                Box(
-                                    Modifier.size(width = 20.dp, height = 4.dp).background(
-                                        if (dot < index) Ink else Line,
-                                        CircleShape
-                                    )
-                                )
-                            }
-                        }
                     }
                 }
                 OnboardingContent(stage, state, change, permission, openAutostart)
@@ -146,19 +140,22 @@ private fun OnboardingContent(
 ) {
     when (stage) {
         SetupStage.WELCOME -> {
-            RaisedPanel {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    SignalDial(Modifier.size(150.dp))
-                }
-            }
-            PageTitle(
-                title = "Meeting alarms",
-                subtitle = "Choose your calendars and when alarms should ring."
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                WelcomeFact(R.drawable.ic_design_calendar, "Works with calendars on your phone")
-                WelcomeFact(R.drawable.ic_design_shield, "Your events stay on your device")
-                WelcomeFact(R.drawable.ic_design_check, "No account needed")
+            ClockMark(Modifier.size(48.dp), Accent)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "Meeting alarms",
+                    color = Ink,
+                    style = MaterialTheme.typography.headlineLarge,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    "Choose your calendars and when alarms should ring.",
+                    color = Muted,
+                    textAlign = TextAlign.Center
+                )
             }
         }
         SetupStage.CALENDARS -> {
@@ -191,23 +188,13 @@ private fun OnboardingContent(
         SetupStage.TIMING -> {
             PageTitle(
                 title = "Choose alarm times",
-                subtitle = "Set how long before a meeting each alarm rings."
+                subtitle = "Choose one or more times to ring before a meeting."
             )
-            RaisedPanel {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    ClockMark()
-                    Text(timingSummary(state.snapshot.settings.alarms.leadTimes))
-                }
-            }
             LeadTimePicker(state.snapshot.settings.alarms.leadTimes) { times ->
                 change {
                     it.copy(leadTimes = times)
                 }
             }
-            Text("You can choose more than one time.", color = Muted)
         }
         SetupStage.PERMISSIONS -> {
             PageTitle(
@@ -233,21 +220,5 @@ private fun OnboardingContent(
             }
         }
         else -> Unit
-    }
-}
-
-@Composable
-private fun WelcomeFact(@DrawableRes icon: Int, text: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = Ink
-        )
-        Text(text)
     }
 }

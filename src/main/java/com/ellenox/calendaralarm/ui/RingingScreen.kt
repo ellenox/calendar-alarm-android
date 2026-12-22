@@ -15,15 +15,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.ellenox.calendaralarm.R
 import com.ellenox.calendaralarm.application.RingingAlarm
 import com.ellenox.calendaralarm.application.TriggerKind
 
@@ -37,9 +39,10 @@ fun RingingScreen(
     openCalendar: () -> Unit
 ) {
     val test = alarm.trigger.kind == TriggerKind.TEST
+    val quick = alarm.trigger.kind == TriggerKind.QUICK
     RingingSurface(
         title = if (test) "Test alarm" else alarm.title,
-        caption = if (test) {
+        caption = if (test || quick) {
             ""
         } else {
             "Meeting starts ${displayDate(
@@ -50,7 +53,7 @@ fun RingingScreen(
         count = count,
         dismiss = dismiss,
         snooze = snooze,
-        openCalendar = if (test) null else openCalendar
+        openCalendar = if (test || quick) null else openCalendar
     )
 }
 
@@ -68,9 +71,7 @@ fun RingingSurface(
 ) {
     BackHandler(onBack = dismiss)
     Box(
-        Modifier.fillMaxSize().background(
-            Brush.linearGradient(listOf(Raised, Low))
-        ).windowInsetsPadding(safeInsets),
+        Modifier.fillMaxSize().background(Paper).windowInsetsPadding(safeInsets),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -83,15 +84,19 @@ fun RingingSurface(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
-                Eyebrow("Calendar Alarm")
-                SignalDial(Modifier.padding(vertical = 24.dp).size(150.dp))
-                if (caption.isNotEmpty()) Text(caption, color = Muted, textAlign = TextAlign.Center)
+                Icon(
+                    painterResource(R.drawable.ic_design_bell),
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    tint = Accent
+                )
                 Text(
                     title,
                     color = Ink,
                     style = MaterialTheme.typography.headlineLarge,
                     textAlign = TextAlign.Center
                 )
+                if (caption.isNotEmpty()) Text(caption, color = Muted, textAlign = TextAlign.Center)
                 if (count > 1) Text("$count alarms ringing · dismiss each to clear", color = Muted)
                 notice?.let { Text(it, color = Muted) }
                 if (openCalendar != null) {

@@ -7,6 +7,7 @@ import com.ellenox.calendaralarm.application.AlarmTrigger
 import com.ellenox.calendaralarm.application.TriggerKind
 import com.ellenox.calendaralarm.domain.AlarmKey
 import com.ellenox.calendaralarm.domain.LeadTime
+import com.ellenox.calendaralarm.domain.Rsvp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -20,7 +21,8 @@ class CalendarBoundaryTest {
             cursor.addRow(
                 arrayOf<Any?>(
                     1L, 2L, 3L, 4L, "Invented fixture", 0, CalendarContract.Events.STATUS_CANCELED,
-                    CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED, 1
+                    CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED, 1,
+                    null, null, 99L, null
                 )
             )
             cursor.moveToFirst()
@@ -28,7 +30,8 @@ class CalendarBoundaryTest {
             assertEquals(1L, meeting.eventId)
             assertEquals(2L, meeting.calendarId)
             assertTrue(meeting.cancelled)
-            assertTrue(meeting.declined)
+            assertEquals(Rsvp.DECLINED, meeting.response)
+            assertTrue(meeting.repeats)
             assertTrue(meeting.hasAttendeeData)
             assertFalse(meeting.allDay)
         }
@@ -37,12 +40,16 @@ class CalendarBoundaryTest {
     @Test
     fun absentAttendeeMetadataIsConservative() {
         MatrixCursor(instanceColumns).use { cursor ->
-            cursor.addRow(arrayOf(1L, 2L, 3L, 4L, null, 1, null, null, null))
+            cursor.addRow(
+                arrayOf<Any?>(1L, 2L, 3L, 4L, null, 1, null, null, null, null, null, null, null)
+            )
             cursor.moveToFirst()
             val meeting = readInstance(cursor)
             assertTrue(meeting.allDay)
             assertFalse(meeting.hasAttendeeData)
             assertEquals("", meeting.title)
+            assertEquals(Rsvp.NO_REPLY, meeting.response)
+            assertFalse(meeting.repeats)
         }
     }
 

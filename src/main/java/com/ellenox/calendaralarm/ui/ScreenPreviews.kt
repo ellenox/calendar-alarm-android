@@ -64,7 +64,7 @@ private fun ComponentsPreview() {
             androidx.compose.ui.Modifier.padding(24.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)
         ) {
-            BrandHeader()
+            SectionHeading("Calendars")
             CalendarCard(
                 com.ellenox.calendaralarm.application.CalendarSource(1, "Work", "Invented account"),
                 com.ellenox.calendaralarm.domain.AlarmSettings(),

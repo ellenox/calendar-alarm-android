@@ -8,6 +8,7 @@ import com.ellenox.calendaralarm.application.AlarmTrigger
 import com.ellenox.calendaralarm.application.CalendarReader
 import com.ellenox.calendaralarm.application.CalendarSource
 import com.ellenox.calendaralarm.application.ExactAlarmScheduler
+import com.ellenox.calendaralarm.application.QuickAlarm
 import com.ellenox.calendaralarm.application.RestartCheck
 import com.ellenox.calendaralarm.application.RingingAlarm
 import com.ellenox.calendaralarm.application.RingingOutput
@@ -19,6 +20,7 @@ import java.time.Clock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -49,6 +51,9 @@ class LiveViewModelTest {
                 }
             }
             val reader = object : CalendarReader {
+                override suspend fun eventCalendars(eventIds: Set<Long>): Map<Long, Long> =
+                    emptyMap()
+
                 override suspend fun calendars(): List<CalendarSource> = error("No access")
                 override suspend fun instances(
                     fromMillis: Long,
@@ -61,6 +66,7 @@ class LiveViewModelTest {
                 override fun cancel(trigger: AlarmTrigger) = Unit
             }
             val ringing = object : RingingOutput {
+                override suspend fun stopAll() = Unit
                 override suspend fun start(alarm: RingingAlarm): AlarmIssue = error("No alarm")
             }
             val operations = AlarmOperations(
@@ -71,11 +77,18 @@ class LiveViewModelTest {
                 ringing,
                 Clock.systemUTC()
             )
-            val model = LiveViewModel(operations, store) { AlarmAccess() }
+            val changes = MutableStateFlow(saved)
+            val model = LiveViewModel(operations, store, changes = changes) { AlarmAccess() }
             model.refresh()
             runCurrent()
             assertTrue(model.state.initialized)
             assertFalse(model.state.loading)
+
+            val snooze = QuickAlarm(1_900_000_000_000L, "", snoozed = true)
+            saved = saved.copy(quickAlarms = listOf(snooze))
+            changes.value = saved
+            runCurrent()
+            assertEquals(snooze, model.state.snapshot.settings.quickAlarms.single())
 
             scanGate = CompletableDeferred()
             model.change { it.copy(calendars = mapOf(7L to MeetingMode.ALL_TIMED_EVENTS)) }
@@ -106,6 +119,9 @@ class LiveViewModelTest {
                 }
             }
             val reader = object : CalendarReader {
+                override suspend fun eventCalendars(eventIds: Set<Long>): Map<Long, Long> =
+                    emptyMap()
+
                 override suspend fun calendars(): List<CalendarSource> = emptyList()
                 override suspend fun instances(
                     fromMillis: Long,
@@ -118,6 +134,7 @@ class LiveViewModelTest {
                 override fun cancel(trigger: AlarmTrigger) = Unit
             }
             val ringing = object : RingingOutput {
+                override suspend fun stopAll() = Unit
                 override suspend fun start(alarm: RingingAlarm): AlarmIssue = error("No alarm")
             }
             val operations = AlarmOperations(

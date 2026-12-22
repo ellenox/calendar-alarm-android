@@ -24,7 +24,8 @@ private const val CALENDAR_SCAN_NOTIFICATION_ID = 0x4342
 internal fun showCalendarScanNotification(
     context: Context,
     calendarAccess: Boolean,
-    alarmsToday: Int?
+    alarmsToday: Int?,
+    masterPaused: Boolean = false
 ) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
@@ -50,6 +51,7 @@ internal fun showCalendarScanNotification(
         PendingIntent.FLAG_IMMUTABLE
     )
     val message = when {
+        masterPaused -> "All alarms paused"
         !calendarAccess -> context.getString(R.string.calendar_scan_permission)
         alarmsToday == null -> context.getString(R.string.calendar_scan_enabled)
         alarmsToday == 0 -> context.getString(R.string.calendar_scan_none_today)

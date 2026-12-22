@@ -21,9 +21,10 @@ val Paper: Color @Composable get() = MaterialTheme.colorScheme.background
 val Ink: Color @Composable get() = MaterialTheme.colorScheme.onBackground
 val Muted: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 val Line: Color @Composable get() = MaterialTheme.colorScheme.outlineVariant
-val Raised: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh
 val Low: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainerLow
 val Accent: Color @Composable get() = MaterialTheme.colorScheme.primary
+val Outline: Color @Composable get() = MaterialTheme.colorScheme.outline
+val Attention: Color @Composable get() = MaterialTheme.colorScheme.onSecondaryContainer
 
 // Resource font weight selects a face; the variable font's axis must also be set explicitly.
 @OptIn(ExperimentalTextApi::class)
@@ -42,26 +43,26 @@ private val SourceSans = FontFamily(
     }
 )
 private val LightColors = lightColorScheme(
-    secondary = Color(0xFF656B5D), onSecondary = Color(0xFFFFFEFA),
-    outline = Color(0xFFD4D3CD), tertiary = Color(0xFF4C5943),
-    primary = Color(0xFF51554B), onPrimary = Color(0xFFFFFEFA),
-    primaryContainer = Color(0xFFDEDDD6), onPrimaryContainer = Color(0xFF292A27),
-    background = Color(0xFFEEEDE9), onBackground = Color(0xFF292A27),
-    surface = Color(0xFFF7F6F2), onSurface = Color(0xFF292A27),
-    surfaceContainerHigh = Color(0xFFFFFEFA), surfaceContainerLow = Color(0xFFE2E1DB),
-    onSurfaceVariant = Color(0xFF64665F), outlineVariant = Color(0xFFD4D3CD),
-    secondaryContainer = Color(0xFFE9E3D8), onSecondaryContainer = Color(0xFF75603F)
+    secondary = Color(0xFF355339), onSecondary = Color(0xFFFFFFFF),
+    outline = Color(0xFF798179), tertiary = Color(0xFF355339),
+    primary = Color(0xFF355339), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE8EEE7), onPrimaryContainer = Color(0xFF222622),
+    background = Color(0xFFFAFBF9), onBackground = Color(0xFF222622),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF222622),
+    surfaceContainerHigh = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFEFF1EE),
+    onSurfaceVariant = Color(0xFF565E57), outlineVariant = Color(0xFFD6DBD5),
+    secondaryContainer = Color(0xFFFBEFDA), onSecondaryContainer = Color(0xFF734711)
 )
 private val DarkColors = darkColorScheme(
-    secondary = Color(0xFF737E65), onSecondary = Color(0xFFE9EADE),
-    outline = Color(0xFF42443D), tertiary = Color(0xFFBAC5A6),
-    primary = Color(0xFFD4D7C8), onPrimary = Color(0xFF25281F),
-    primaryContainer = Color(0xFF42443B), onPrimaryContainer = Color(0xFFEEEDE7),
-    background = Color(0xFF242522), onBackground = Color(0xFFEEEDE7),
-    surface = Color(0xFF2E302B), onSurface = Color(0xFFEEEDE7),
-    surfaceContainerHigh = Color(0xFF383A34), surfaceContainerLow = Color(0xFF1D1F1B),
-    onSurfaceVariant = Color(0xFFB5B6AC), outlineVariant = Color(0xFF42443D),
-    secondaryContainer = Color(0xFF3A352B), onSecondaryContainer = Color(0xFFD4C19E)
+    secondary = Color(0xFFB5D1B0), onSecondary = Color(0xFF202E21),
+    outline = Color(0xFF89988C), tertiary = Color(0xFFB5D1B0),
+    primary = Color(0xFFB5D1B0), onPrimary = Color(0xFF202E21),
+    primaryContainer = Color(0xFF273529), onPrimaryContainer = Color(0xFFF0F3EE),
+    background = Color(0xFF191D1A), onBackground = Color(0xFFF0F3EE),
+    surface = Color(0xFF202622), onSurface = Color(0xFFF0F3EE),
+    surfaceContainerHigh = Color(0xFF202622), surfaceContainerLow = Color(0xFF29312B),
+    onSurfaceVariant = Color(0xFFB3BDB3), outlineVariant = Color(0xFF3B463D),
+    secondaryContainer = Color(0xFF3B2E1E), onSecondaryContainer = Color(0xFFF1CA91)
 )
 
 @Composable

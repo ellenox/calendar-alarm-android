@@ -40,10 +40,11 @@ class AppContainer(private val context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val settings = DeviceSettings(context, scope)
     val ringing = RingingSession(context)
+    val calendar = DeviceCalendar(context.contentResolver)
     val operations =
         AlarmOperations(
             settings,
-            DeviceCalendar(context.contentResolver),
+            calendar,
             DeviceAlarms(context),
             { access() },
             ringing,
@@ -67,10 +68,10 @@ class AppContainer(private val context: Context) {
         scope.launch {
             try {
                 settings.changes
-                    .map { access().calendar to alarmsLeftToday(it) }
+                    .map { Triple(access().calendar, alarmsLeftToday(it), it.masterPaused) }
                     .distinctUntilChanged()
-                    .collect { (calendar, today) ->
-                        showCalendarScanNotification(context, calendar, today)
+                    .collect { (calendar, today, paused) ->
+                        showCalendarScanNotification(context, calendar, today, paused)
                     }
             } catch (_: IOException) {
                 android.util.Log.w("CalendarAlarm", "status=status_notification_unavailable")
@@ -84,12 +85,17 @@ class AppContainer(private val context: Context) {
     fun observeCalendar() {
         val calendarAccess = access().calendar
         scope.launch {
-            val today = try {
-                alarmsLeftToday(settings.read())
+            val saved = try {
+                settings.read()
             } catch (_: IOException) {
                 null
             }
-            showCalendarScanNotification(context, calendarAccess, today)
+            showCalendarScanNotification(
+                context,
+                calendarAccess,
+                saved?.let { alarmsLeftToday(it) },
+                saved?.masterPaused == true
+            )
         }
         if (calendarAccess && scheduleCalendarWatch(context) != JobScheduler.RESULT_SUCCESS) {
             scope.launch { reportIssue(AlarmIssue.SCHEDULING_FAILED) }

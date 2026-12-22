@@ -46,7 +46,7 @@ class ReconcileWorker(context: Context, parameters: WorkerParameters) : Coroutin
     override suspend fun doWork(): Result {
         val app = applicationContext as CalendarAlarmApplication
         val result = app.container.operations.reconcile()
-        return if (result.issue in retryableIssues) {
+        return if (result.issue in retryableIssues || result.quickIssue in retryableIssues) {
             Result.retry()
         } else {
             Result.success()
@@ -74,7 +74,8 @@ class CalendarChangeReceiver : BroadcastReceiver() {
                     app.recordRestart(bootBroadcast = true)
                 }
                 val issue = withTimeoutOrNull(REARM_TIMEOUT_MILLIS) {
-                    app.operations.reconcile().issue
+                    val snapshot = app.operations.reconcile()
+                    snapshot.quickIssue.takeIf { it in retryableIssues } ?: snapshot.issue
                 }
                 if (issue == null || issue in retryableIssues) enqueueReconciliation(context)
             } finally {
